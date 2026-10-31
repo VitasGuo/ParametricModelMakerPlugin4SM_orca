@@ -30,8 +30,9 @@ import { ChatPanel } from './chat.js';
 import { ParamPanel } from './params.js';
 import { button, el, clear } from './dom.js';
 import { openSettingsPanel } from './settings.js';
+import { openBenchPanel } from './bench.js';
 import { openExamplesPanel } from './examples.js';
-import { openProjectsPanel } from './projects.js';
+import { openProjectsPanel, promptScadFile } from './projects.js';
 import { openBatchPanel } from './batch.js';
 import { openHistoryPanel } from './history.js';
 import { openImageImportPanel } from './image-import.js';
@@ -89,6 +90,7 @@ export class App {
       buildMenu('文件', [
         { label: '新建项目', action: () => this.newProject() },
         { label: '打开…', action: () => this.openProjects() },
+        { label: '打开 SCAD 文件…', action: () => promptScadFile((source, name) => this.loadScadFile(source, name)) },
         { label: '从图片生成像素画…', action: () => this.openImageImport() },
         { label: '保存项目', action: () => this.saveCurrent() },
         { label: '保存当前版本到历史', action: () => this.snapshotCurrent() },
@@ -486,8 +488,8 @@ export class App {
         history,
         rerollContext: reroll,
       };
-      const response = await chat(request, this.config, (candidate, values, specs) =>
-        verifyScad(candidate, values, { screenshot: true, partSpec: specs })
+      const response = await chat(request, this.config, (candidate, values, specs, shapeSpec) =>
+        verifyScad(candidate, values, { screenshot: true, partSpec: specs, shapeSpec })
       );
       logger.info(
         'ai',
@@ -526,6 +528,7 @@ export class App {
       verification: response.verification,
       rerollContext: response.rerollContext,
       actionType: action?.type,
+      reasoning: response.reasoning,
     });
   }
 
@@ -603,8 +606,13 @@ export class App {
         toast('设置已保存');
         this.onState(this.store.state);
       },
-      () => this.store.compileNow()
+      () => this.store.compileNow(),
+      () => this.openBench()
     );
+  }
+
+  private openBench(): void {
+    openBenchPanel(this.config);
   }
 
   private openExamples(): void {
@@ -634,8 +642,30 @@ export class App {
         this.lastOutput = null;
         this.viewer.clearModel();
         toast(`已打开「${project.name}」`);
-      }
+      },
+      (source, name) => this.loadScadFile(source, name)
     );
+  }
+
+  /** 导入本地 .scad：整块替换源码，文件名成为项目名，并进入历史。 */
+  private loadScadFile(source: string, name: string): void {
+    this.store.renameProject(name);
+    this.store.replaceSource(source);
+    const snapshot = pushHistory({
+      source,
+      paramValues: this.store.state.project.paramValues,
+      action: 'file',
+      name,
+      note: `导入 ${name}.scad`,
+    });
+    if (snapshot) logger.info('history', `导入 SCAD「${name}」`);
+    this.store.addChat({ role: 'system', text: `已导入 SCAD 文件：${name}.scad` });
+    this.lastOutput = null;
+    this.viewer.clearModel();
+    toast(`已导入「${name}.scad」`);
+    if (/\b(?:include|use)\s*</i.test(source)) {
+      toast('检测到 include/use 外部库引用：浏览器内没有第三方库，引用的模块会静默丢失', 'error');
+    }
   }
 
   private saveCurrent(): void {

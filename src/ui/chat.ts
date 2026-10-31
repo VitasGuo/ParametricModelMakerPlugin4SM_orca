@@ -233,6 +233,25 @@ export class ChatPanel {
     if (entry.text) box.appendChild(el('div', '', [entry.text]));
     if (entry.error) box.appendChild(el('div', '', [entry.error]));
 
+    if (entry.reasoning) {
+      const panel = el('div', 'msg-reasoning');
+      const toggle = button(
+        `思考过程（${entry.reasoning.length} 字）`,
+        'btn btn-sm btn-ghost reasoning-toggle',
+        () => {
+          body.hidden = !body.hidden;
+          toggle.textContent = body.hidden
+            ? `思考过程（${entry.reasoning!.length} 字）`
+            : '收起思考过程';
+        }
+      );
+      const body = el('pre', 'reasoning-body', [entry.reasoning]);
+      body.hidden = true;
+      panel.appendChild(toggle);
+      panel.appendChild(body);
+      box.appendChild(panel);
+    }
+
     if (entry.verification) {
       const { status, notes } = entry.verification;
       const label =

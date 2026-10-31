@@ -30,6 +30,8 @@ export interface ChatEntry {
   error?: string;
   /** 本条消息对应的动作类型（调试/图标用）。 */
   actionType?: string;
+  /** 模型思考过程（按轮次分段）；仅 assistant 条目可能有。 */
+  reasoning?: string;
 }
 
 export interface ProjectState {

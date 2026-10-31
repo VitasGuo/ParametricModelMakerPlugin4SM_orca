@@ -10,7 +10,8 @@ import { toast } from './toast.js';
 export function openSettingsPanel(
   current: WebModelConfig | null,
   onSave: (cfg: WebModelConfig) => void,
-  onFontChanged?: () => void
+  onFontChanged?: () => void,
+  onOpenBench?: () => void
 ): void {
   const cfg = current ? { ...current } : defaultConfig();
   const providerSelect = select(
@@ -132,6 +133,14 @@ export function openSettingsPanel(
       ]),
       el('div', 'full', [field('中文字体（可选）', el('div', 'font-pick-row', [pickFontButton, fontInput]))]),
       el('div', 'full', [fontStatus, clearFontButton]),
+      onOpenBench
+        ? el('div', 'full', [
+            button('评测基准…', 'btn', () => {
+              close();
+              onOpenBench();
+            }),
+          ])
+        : null,
     ]),
   ]);
 

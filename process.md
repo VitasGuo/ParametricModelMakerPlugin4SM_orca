@@ -5,7 +5,134 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.7.0-beta.13（地标轮廓去锚定：范例只借方法，不借参数）
+## 当前版本：v0.8.0-beta.4（打开支持导入本地 SCAD 代码）
+
+### v0.8.0-beta.4 已完成
+
+用户反馈：「当前的打开里面不支持导入本地 SCAD 代码，这个感觉要支持的」。
+原来「打开…」（工具栏 / 文件菜单）只支持本机保存的项目与项目 JSON 导入，
+本地 `.scad` 源码没有入口。按"文件导入与导出对称"补齐：
+
+- `src/storage/projects.ts`：新增 `readScadFile`（读文本，空文件报错）与
+  `scadBaseName`（去 `.scad` 扩展名做项目名，容忍首尾空格，空名回退
+  「导入的 SCAD」）
+- `src/ui/projects.ts`：导出 `promptScadFile` 助手（隐藏 file input，
+  accept=.scad，读失败 toast）；项目抽屉工具栏新增「导入 SCAD 文件」按钮
+- `src/ui/app.ts`：文件菜单新增「打开 SCAD 文件…」（直接弹文件选择器）；
+  新增 `loadScadFile`：文件名成为项目名 → replaceSource 整块替换源码
+  （参数重置为新源码默认值，traps #40 语义）→ 历史快照 → 聊天标注 →
+  预览清空；源码含 `include`/`use` 外库引用时明确 error toast 提示
+  （traps #23：浏览器内没有第三方库，引用模块会静默丢失）
+- `src/storage/history.ts` HistoryAction 增 `'file'`；`src/ui/history.ts`
+  标签「SCAD 导入」；`src/i18n.ts` 补齐中英词条与 1 条 pattern
+
+**验证**：新增 `tests/scad-import.test.ts`（5 项：读文件/空文件报错/
+扩展名剥离/非 scad 原样/裸扩展名回退）；typecheck ✓、全量测试 ✓
+（23 文件 / 178 项）、build ✓（dist 已含 beta.4，版本号先于构建更新）。
+
+### v0.8.0-beta.3 已完成
+
+用户反馈：只能看到「思考中…」，看不到模型思考内容，没法定位生成问题。
+排查发现 provider 层早已解析 OpenAI 兼容协议的 `reasoning_content`（CallResult
+带回 reasoning），但 pipeline 只取 `.text` 把思考丢掉了。修复：**把 reasoning
+透出到聊天界面**。
+
+- `src/ai/pipeline.ts`：callProvider 返回的 reasoning 不再丢弃；首轮 + 各修复轮
+  按「【第 N 轮】」分段聚合进 AiResponse.reasoning（parse 失败 / 非 replaceSource /
+  pass / failed 全部 return 路径都带）
+- `src/core/types.ts` AiResponse + `src/state/store.ts` ChatEntry 增 `reasoning?`；
+  仅用于展示与排查，不进历史回灌（避免下一轮被自己的思考干扰）
+- `src/ui/chat.ts`：assistant 消息加「思考过程（N 字）」折叠按钮（默认收起），
+  展开显示等宽 pre 面板（最大高 320px 可滚动）；err为空的非思考模型不出现按钮
+- `src/styles/app.css` `.msg-reasoning*`；`src/i18n.ts` 词条 + 1 条 pattern
+
+**验证**：typecheck ✓、pipeline/prompts 回归 ✓、build ✓（dist 已含 beta.3）。
+注意：deepseek-flash 等模型若不返回 reasoning_content，按钮不会出现（界面无
+空态噪音）；换用支持思考输出的模型（如 DeepSeek-R1 系 / 带 reasoning 的端点）
+即可看到。
+
+### v0.8.0-beta.2 已完成
+
+用户反馈：评测跑到一半点面板外，抽屉关闭，评测被中止，重开又得从头跑。
+交互缺陷根因：运行状态（AbortController + items）放在抽屉局部，抽屉关闭即
+abort。修复：**运行与面板生命周期解耦**。
+
+- `src/ui/bench.ts` 重构：运行状态提升为模块级 `BenchSession`（items / running /
+  abort / report）；抽屉关闭不再 abort，只移除面板 DOM；只有显式「停止」按钮才中止
+- 右下角浮窗 `bench-float`：运行中显示进度条 + 「进度 X/20 · 通过 Y · 通过率 Z% · 运行中…」，
+  完成变绿显示「评测完成：通过 X/Y（Z%）· 点击查看详情」，待开始显示提示；
+  点击浮窗回到面板（无需重启）；右上 × 可关浮窗（完成态）
+- 重开面板自动续显上次结果/进行中进度（render 由模块级 items 驱动）；
+  「开始评测」显式重置新一轮
+- `src/i18n.ts` 补词条与 2 条 patterns；`app.css` 补 `.bench-float*` 样式
+
+**验证**：typecheck ✓、prompts/pipeline 回归 ✓、build ✓（dist 已含 beta.2）。
+其余行为与 beta.1 相同（173 项全量测试基线不变）。
+
+### v0.8.0-beta.1 已完成
+
+用户判定"建筑/雕塑/设计感造型仍普遍做不像"，要求按 harness 调研
+（docs/agent-harness-research.md，两轮：VeriHarness/CRAFT/AlloSpatial/3DCodeBench）
+立即实施改造 + 建立"用户配好模型即可跑、且不透题"的评测基准。核心理念：
+**把"像不像"从审美判断变成数值契约**。本版落地 P0 全部 + P1 的修复分层：
+
+**1. Shape IR：可测量的形状规格（`src/core/shape-ir.ts`，新增）**
+
+- `ShapeSpec`：归一化 z/r 关键点采样（z∈[0,1]，r∈[0,1]）、`waist_at` 腰位、
+  `avoid` 负向签名（monotonic 单调锥 / setbacks 退台锥）、method 手法提示
+- `validateShapeSpec`：写代码之前就能校验（点数/递增/端点/幅度/腰位）
+- `parseProfileConstant`：从源码提取 `PROFILE = [[z,r],...]` 常量（括号计数匹配）
+- `profilePairRmse` / `specFingerprint`：比对与不透题守卫的指纹
+
+**2. 确定性形状度量（`src/engine/mesh-profile.ts`，新增）**
+
+- `measureProfile`：STL 按 z 切 32 带，三角形与带中截面求交取最大水平半径
+  （实测推翻"顶点所在带"采样——STL 侧面三角形跨多带无内部顶点，traps #47）
+- 派生描述量：高宽比、最细腰位、退台数、单调签名
+- `compareToSpec`：归一化剖面 RMSE + 侧影 IoU(64×64) + 腰位/avoid 断言，
+  输出「h=60% 期望 r=0.32 实测 r=0.71」式偏差表——纯文本模型的"视觉"
+
+**3. 验证集成（`src/ai/verify.ts`）**
+
+- `shape_spec` 三层检查进 problems：规格 schema 校验；计划-代码一致（PROFILE
+  常量与规格逐点比对 RMSE≤0.08）；真实网格实测比对（RMSE≤0.18 / IoU≥0.45 /
+  腰位 / avoid 签名）
+- 实测发现：退台锥 vs 收腰塔的整体 RMSE 仅 0.114——**签名判据才是判别主力**，
+  RMSE 是辅助（已写进测试注释）
+
+**4. 提示词（`src/core/prompts.ts`）**
+
+- OUTPUT_SCHEMA 增 `shape_spec` 示例（示例主体改为随手数值，防与评测题重合）
+- 决策树建筑段：点名地标/塔/柱状雕塑必交 shape_spec + 代码写 PROFILE 常量，
+  两处漂移都会被打回
+
+**5. 修复循环升级（`src/ai/pipeline.ts`）**
+
+- 修复轮 2→3（3DCodeBench：多轮确定性执行反馈是主驱动力）
+- buildRerollFeedback 加分层修复指令：数值偏差先改 shape_spec 再同步 PROFILE，
+  编译/结构只改出错构造
+- 审核对抗化：先列 3 条"可能错在哪"假设再验证；解析失败/调用失败**不再默认
+  放行**（ReTAS 自评偏差），进修复轮
+
+**6. 本地评测基准（`src/bench/` + `src/ui/bench.ts`，新增）**
+
+- 20 题（12 地标 / 4 雕塑 / 4 器物），题目+人工参考答案存 `bench/cases.ts`
+- **不透题**：cases 只进判分器；守卫测试断言每题 prompt 与参考答案指纹
+  （如 "0.00|0.70,0.15|1.00,…"）不出现在 system prompt / 范例库
+- 设置抽屉加「评测基准…」入口：一键跑 20 题（每题走完整生成链路含修复审核），
+  按人工参考答案判分（编译+结构+形状度量全过才 pass），显示通过率/轮数/结论
+- i18n 补齐词条与 patterns；bench 面板样式进 app.css
+
+**验证**：22 个测试文件 / **173 项**全通过（新增 shape-metrics 8 项：spec 校验 /
+插值 / PROFILE 解析 / 指纹 + 真实引擎收腰塔通过、退台锥命中签名；prompts
+防透题守卫与 shape_spec 断言）；typecheck ✓、build ✓（dist 已含 beta.1）。
+
+**遗留（记录在案）**
+- mesh-profile 按回转体建模：横向展开的建筑/雕塑（鸟巢、动态雕塑）暂不在
+  度量范围内，kind 扩展（sections/mask）留到 P1
+- 评分阈值（RMSE 0.18 / IoU 0.45 / 计划-代码 0.08）是初值，等第一轮 bench
+  数据回来校准
+- 基准尚未跑数据（需用户配真实 Key），基线 pass@1 待测；held-out 机制保留位
 
 ### v0.7.0-beta.13 已完成
 
@@ -760,12 +887,30 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   形状审核升级为逐项核对特征清单后，审核失败同样进循环（beta.11），连败才交回用户
 - [ ] P0 诊断结构化：`problems: string[]` → `Issue[] = { code, severity, line, detail, hint }`，
   统计高频错误、做针对性修复提示
-- [ ] P1 计划-实测对齐：解析 `design_plan` 里的声明尺寸，与实际 bbox 比对
-- [ ] P1 评估基准：20 条典型需求的验收集（含"多格收纳盒""体素哈利法塔"两例），
-  跑真实引擎+结构审计，输出 pass@1 与平均修复轮数
+- [x] P1 计划-实测对齐（v0.8.0-beta.1 升级版）：`shape_spec` 规格 + 计划-代码一致性
+  （PROFILE 常量比对）+ 真实网格剖面实测（RMSE/IoU/腰位/avoid 签名）
+- [x] P1 评估基准（v0.8.0-beta.1 落地 20 题，不透题，应用内一键跑）：12 地标 +
+  4 雕塑 + 4 器物，设置 → 评测基准…；基线 pass@1 数据待用户配 Key 首跑
 - [ ] P1 失败记忆：失败→修复对存 localStorage，修复时按需求相似度注入最近的成功修复
 - [ ] P2 检索式范例注入：决策树匹配 top-2 范例注入完整代码，其余只给摘要
 - [ ] P2 生成 token 预算：生成式调用放宽 max_tokens，并对超长输出（>40KB）主动要求精简
+
+#### Harness 调研与改造（2026-11-01）
+
+用户判定"建筑/雕塑/设计感造型仍普遍做不像"，要求调研最新 harness 技术并实施。
+结论落成 [docs/agent-harness-research.md](docs/agent-harness-research.md)（两轮）。
+
+- 根因：无形状中间表示、形状不可度量、审核自证且默认放行、单候选、79k 静态上下文。
+  默认模型 deepseek-flash 为纯文本，三视图审核实际不存在。
+- 借鉴：VeriHarness（对抗式双上下文裁决，禁止投票）、LangChain harness engineering、
+  CRAFT（可校验 JSON IR + 五层恢复）、AlloSpatial（外挂结构化空间先验 5~18% 提升）、
+  3DCodeBench（多轮确定性执行反馈是主驱动力）、ReTAS（自评偏差 → 作者不得自审）。
+- **已实施（v0.8.0-beta.1）**：P0 全部——30 题基准落地 20 题（不透题+守卫）、
+  mesh-profile 形状度量套件、shape_spec 规格化；P1 部分——修复轮 2→3 + 分层修复
+  指令 + 审核对抗化且不放行。
+- **未实施（按调研优先级排序）**：①规格空间采样 K=3（意图→IR 阶段分离）；
+  ②方法技能库拆分 + 去主体名 + 检索注入；③两层恢复 L1~L4 完全自动化；
+  ④验证技能从失败进化；⑤事实卡人工库；⑥kind 扩展（sections/mask，横向展开体）。
 
 ### v0.4.1 已完成
 
@@ -866,6 +1011,29 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.4（2026-11-01）
+- 打开支持导入本地 SCAD 代码：文件菜单「打开 SCAD 文件…」+ 项目抽屉
+  「导入 SCAD 文件」；文件名成为项目名、自动进历史；include/use 外库
+  引用给出明确提示（traps #23）
+- 178 项测试全通过；详见顶部 v0.8.0-beta.4 小节
+
+#### v0.8.0-beta.3（2026-11-01）
+- 思考过程透出：pipeline 聚合首轮+修复轮的 reasoning_content 按轮次分段进
+  AiResponse/ChatEntry；聊天消息加「思考过程（N 字）」折叠面板（默认收起）
+- typecheck / build / 回归通过；详见顶部 v0.8.0-beta.3 小节
+
+#### v0.8.0-beta.2（2026-11-01）
+- 评测基准后台运行：运行状态模块级化，面板关闭不再中止；右下角浮窗进度条
+  （点击回到面板、× 可关）；重开面板续显进度/上次结果
+- typecheck / build / 回归通过；详见顶部 v0.8.0-beta.2 小节
+
+#### v0.8.0-beta.1（2026-11-01）
+- 形状契约落地：Shape IR（shape_spec 可测量规格）+ mesh-profile 确定性度量
+  （剖面 RMSE / 侧影 IoU / 腰位 / avoid 签名）+ 计划-代码一致性（PROFILE 常量）
+- 修复轮 2→3、分层修复指令、审核对抗化且不放行（ReTAS）
+- 本地评测基准 20 题（设置 → 评测基准…），防透题守卫测试
+- 173 项测试全通过；详见顶部 v0.8.0-beta.1 小节与 traps #47
 
 #### v0.7.0-beta.13（2026-10-31）
 - 地标轮廓去锚定（用户案例：体素广州塔 → 生成成哈利法塔）：决策树删哈利法塔

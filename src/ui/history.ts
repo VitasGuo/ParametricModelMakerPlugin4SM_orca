@@ -18,6 +18,7 @@ const ACTION_LABELS: Record<HistoryAction, string> = {
   manual: '手动保存',
   project: '项目快照',
   image: '图片导入',
+  file: 'SCAD 导入',
 };
 
 export function openHistoryPanel(onRestore: (source: string, values: ParamValues) => void): void {
@@ -45,7 +46,7 @@ export function openHistoryPanel(onRestore: (source: string, values: ParamValues
     if (entries.length === 0) {
       list.appendChild(
         el('div', 'param-empty', [
-          '还没有历史版本。AI 生成、载入范例时会自动命名保存；也可以在「文件 → 保存当前版本到历史」手动快照。',
+          '还没有历史版本。AI 生成、载入范例、导入 SCAD 时会自动命名保存；也可以在「文件 → 保存当前版本到历史」手动快照。',
         ])
       );
       return;

@@ -6,14 +6,40 @@ import {
   downloadProjectJson,
   listProjects,
   readProjectFile,
+  readScadFile,
   saveProject,
+  scadBaseName,
 } from '../storage/projects.js';
 import { button, clear, drawer, el } from './dom.js';
 import { toast, confirmBar } from './toast.js';
 
+/**
+ * 弹出系统文件选择器导入本地 .scad 源码。
+ * 与项目抽屉解耦：文件菜单「打开 SCAD 文件…」也走这里。
+ */
+export function promptScadFile(onLoaded: (source: string, name: string) => void): void {
+  const input = el('input', '');
+  input.type = 'file';
+  input.accept = '.scad,text/x-openscad';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.remove();
+    if (!file) return;
+    try {
+      onLoaded(await readScadFile(file), scadBaseName(file.name));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '导入失败', 'error');
+    }
+  });
+  input.click();
+}
+
 export function openProjectsPanel(
   getCurrent: () => ProjectState,
-  onLoad: (project: ProjectState) => void
+  onLoad: (project: ProjectState) => void,
+  onLoadScad: (source: string, name: string) => void
 ): void {
   const list = el('div', 'project-list');
   const fileInput = el('input', '');
@@ -31,6 +57,12 @@ export function openProjectsPanel(
       }),
       button('导出项目 JSON', 'btn', () => downloadProjectJson(getCurrent())),
       button('导入项目 JSON', 'btn', () => fileInput.click()),
+      button('导入 SCAD 文件', 'btn', () =>
+        promptScadFile((source, name) => {
+          dialog.close();
+          onLoadScad(source, name);
+        })
+      ),
     ]),
     list,
     fileInput,

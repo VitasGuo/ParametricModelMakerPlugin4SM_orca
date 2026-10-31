@@ -85,6 +85,19 @@ export async function readProjectFile(file: File): Promise<ProjectState> {
   };
 }
 
+/** 读取用户选择的 .scad 文件（只取源码文本）。 */
+export async function readScadFile(file: File): Promise<string> {
+  const text = await file.text();
+  if (!text.trim()) throw new Error('SCAD 文件为空');
+  return text;
+}
+
+/** 去掉 .scad 扩展名作为导入后的项目名。 */
+export function scadBaseName(fileName: string): string {
+  const base = fileName.trim().replace(/\.scad$/i, '').trim();
+  return base || '导入的 SCAD';
+}
+
 export function downloadArrayBuffer(buffer: ArrayBuffer, filename: string, mime: string): void {
   downloadBlob(new Blob([buffer], { type: mime }), filename);
 }

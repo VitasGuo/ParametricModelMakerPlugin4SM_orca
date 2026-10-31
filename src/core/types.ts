@@ -6,6 +6,7 @@
  */
 
 import type { PartCheck } from './part-spec.js';
+import type { ShapeSpec } from './shape-ir.js';
 
 /** Customizer 参数的 UI 控件类型，对应 OpenSCAD 行尾注释语法。 */
 export type ParamControl =
@@ -70,6 +71,11 @@ export type AiAction =
        * 偏差超过 tol 会进重抽问题清单。模型输出未校验，使用前须 normalizePartSpecs。
        */
       part_spec?: PartCheck[];
+      /**
+       * 形状契约（v0.8.0-beta.1）：点名具体地标/柱状雕塑时的可测量轮廓规格。
+       * 模型输出未校验，verify 阶段先 validateShapeSpec 再实测比对。
+       */
+      shape_spec?: ShapeSpec;
     }
   | { type: 'explain'; text: string }
   | { type: 'batchVariants'; variants: Record<string, string | number | boolean>[] }
@@ -132,6 +138,11 @@ export interface AiResponse {
   narration: string;
   /** 原始模型输出，调试用。 */
   raw: string;
+  /**
+   * 模型思考过程（reasoning_content，按轮次分段）。部分模型不返回思考内容，
+   * 此时为 undefined。仅用于界面「思考过程」与排查，不进历史回灌。
+   */
+  reasoning?: string;
   /** 仅当输出无法解析为合法 JSON 时存在。 */
   error?: string;
   /** replaceSource 时的本地几何验证结果。 */

@@ -8,6 +8,14 @@
 import { compile } from '../engine/compiler.js';
 import type { CompileResult, MeshSummary, ParamValues } from '../engine/types.js';
 import { analyzeMesh } from '../engine/mesh-structure.js';
+import { compareToSpec, formatShapeCompare, measureProfile } from '../engine/mesh-profile.js';
+import {
+  parseProfileConstant,
+  profilePairRmse,
+  validateShapeSpec,
+  type ProfilePoint,
+  type ShapeSpec,
+} from '../core/shape-ir.js';
 import {
   describeSpecReport,
   measurePartSpecs,
@@ -37,7 +45,12 @@ export interface VerifyOutcome {
 export async function verifyScad(
   source: string,
   values: ParamValues,
-  options: { timeoutMs?: number; screenshot?: boolean; partSpec?: PartCheck[] } = {}
+  options: {
+    timeoutMs?: number;
+    screenshot?: boolean;
+    partSpec?: PartCheck[];
+    shapeSpec?: ShapeSpec;
+  } = {}
 ): Promise<VerifyOutcome> {
   const font = getCjkFont();
   const result = await compile({
@@ -48,13 +61,15 @@ export async function verifyScad(
     fonts: font ? [{ name: font.name, data: font.data }] : undefined,
   });
 
-  return outcomeFromCompile(result, options.screenshot !== false, options.partSpec ?? []);
+  return outcomeFromCompile(result, options.screenshot !== false, options.partSpec ?? [], source, options.shapeSpec);
 }
 
 export function outcomeFromCompile(
   result: CompileResult,
   withScreenshot: boolean,
-  partSpec: PartCheck[] = []
+  partSpec: PartCheck[] = [],
+  source = '',
+  shapeSpec?: ShapeSpec
 ): VerifyOutcome {
   const problems: string[] = [];
   const notes: string[] = [];
@@ -129,6 +144,40 @@ export function outcomeFromCompile(
     notes.push(describeSpecReport(specReport));
     for (const failure of specReport.failures) problems.push(`[尺寸核验] ${failure}`);
     specText = [describeSpecReport(specReport), ...specReport.failures].join('\n');
+  }
+
+  // 形状契约（调研 8.2）：shape_spec = 可测量的"像不像"定义。
+  // ①规格本身 schema 校验；②计划-代码一致性（PROFILE 常量逐点比对）；
+  // ③真实网格实测剖面 vs 规格（归一化 RMSE / 侧影 IoU / 腰位 / avoid 签名）。
+  if (shapeSpec) {
+    const specProblems = validateShapeSpec(shapeSpec);
+    if (specProblems.length > 0) {
+      problems.push(`[规格] shape_spec 非法：${specProblems.slice(0, 3).join('；')}`);
+    } else {
+      const codeProfileRaw = parseProfileConstant(source);
+      if (source.trim() && !codeProfileRaw) {
+        problems.push('[计划] 源码缺少 PROFILE 常量：轮廓必须以 PROFILE = [[z, r], ...]（归一化）常量落地，禁止只写在注释里');
+      }
+      if (codeProfileRaw) {
+        const codeProfile: ProfilePoint[] = codeProfileRaw.map(([z, r]) => ({ z, r }));
+        const rmse = profilePairRmse(shapeSpec.profile, codeProfile);
+        if (rmse > 0.08) {
+          problems.push(
+            `[计划] 代码 PROFILE 与 shape_spec 漂移（RMSE ${rmse.toFixed(3)} > 0.08）：先改正规格数值，再同步代码常量，两边必须一致`
+          );
+        }
+      }
+      if (result.ok && !result.empty && result.format === 'stl' && result.output) {
+        try {
+          const meas = measureProfile(result.output);
+          const cmp = compareToSpec(meas, shapeSpec);
+          notes.push(`[形状] ${formatShapeCompare(meas, cmp)}`);
+          for (const issue of cmp.issues) problems.push(issue);
+        } catch {
+          // 形状测量失败不阻断主验证（编译/结构才是硬门）
+        }
+      }
+    }
   }
 
   const screenshot =

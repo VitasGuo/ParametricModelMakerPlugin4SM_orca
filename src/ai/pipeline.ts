@@ -2,15 +2,20 @@
  * AI 对话 + 真实引擎验证闭环。
  *
  * 与插件的区别：
- *  - 验证用 OpenSCAD WASM 真实编译（lint → 编译 → 空模型/尺寸 → 网格结构审计 → 特征核验）
- *  - 机械性失败（JSON 不可解析 / 静态检查 / 编译 / 几何 / 结构 / 尺寸核验）自动带着实测值
- *    重抽，最多 2 轮修复；只有形状审核（视觉判断）失败才交回用户手动重抽
- *  - 几何审核把三视图直接发给支持图片输入的主模型；纯文本模型退化为网格摘要 + 设计计划
+ *  - 验证用 OpenSCAD WASM 真实编译（lint → 编译 → 空模型/尺寸 → 网格结构审计 →
+ *    特征核验 part_spec → 形状契约 shape_spec 实测比对）
+ *  - 机械性失败（JSON 不可解析 / 静态检查 / 编译 / 几何 / 结构 / 尺寸核验 / 形状度量）
+ *    带实测值自动重抽最多 3 轮；形状审核同样进循环（beta.11），连败才交回用户
+ *  - 修复分层：数值漂移先改 shape_spec 再同步 PROFILE 常量；编译/结构只改出问题构造
+ *  - 形状审核是独立角色（对抗式：先列"可能错在哪"假设再验证），审核解析/调用
+ *    失败不再默认放行（beta.14）
+ *  - 几何审核把三视图直接发给支持图片输入的主模型；纯文本模型退化为实测度量报告 + 设计计划
  */
 
 import type { AiAction, AiRequest, AiResponse, ChatMessage } from '../core/types.js';
 import { buildSystemPrompt, buildUserContext, parseAiOutput } from '../core/prompts.js';
 import { normalizePartSpecs, type PartCheck } from '../core/part-spec.js';
+import type { ShapeSpec } from '../core/shape-ir.js';
 import { lintScad } from '../core/lint.js';
 import { parseCustomizer } from '../core/scad-parser.js';
 import { mergeParamValues } from '../engine/defines.js';
@@ -21,8 +26,10 @@ import type { VerifyOutcome } from './verify.js';
 
 const SYSTEM_PROMPT = buildSystemPrompt();
 
-/** 机械性失败自动修复的最多轮数（不含首轮生成）。 */
-const MAX_AUTO_REPAIR_ROUNDS = 2;
+/** 自动修复的最多轮数（不含首轮生成）。
+ * v0.8.0-beta.1：确定性问题（编译/结构/实测度量）的反馈是执行证据，
+ * 不引入新错误，放宽到 3 轮（调研：3DCodeBench——多轮确定性执行反馈是主要驱动力）。 */
+const MAX_AUTO_REPAIR_ROUNDS = 3;
 
 /** 重抽/修复时回灌给模型的上一版源码上限（截断过短会丢掉真正要修的那段）。 */
 const REPAIR_SOURCE_CAP = 12_000;
@@ -30,7 +37,8 @@ const REPAIR_SOURCE_CAP = 12_000;
 export type VerifyFn = (
   source: string,
   values: ParamValues,
-  partSpec?: PartCheck[]
+  partSpec?: PartCheck[],
+  shapeSpec?: ShapeSpec
 ) => Promise<VerifyOutcome>;
 
 export async function chat(request: AiRequest, cfg: WebModelConfig, verify: VerifyFn): Promise<AiResponse> {
@@ -77,15 +85,16 @@ export async function chat(request: AiRequest, cfg: WebModelConfig, verify: Veri
     ? [...userImages, ...(passImageToMain ? [screenshot] : [])]
     : [];
 
-  const raw = (await callProvider(cfg, system, userText, imagesToSend, temperature, history)).text;
+  const first = await callProvider(cfg, system, userText, imagesToSend, temperature, history);
 
   return generateOnce(
     cfg,
     { system, userText, images: imagesToSend, temperature, history },
     request.userMessage,
-    raw,
+    first.text,
     verify,
-    request.state.paramValues
+    request.state.paramValues,
+    [first.reasoning]
   );
 }
 
@@ -103,10 +112,20 @@ async function generateOnce(
   userMessage: string,
   firstRaw: string,
   verify: VerifyFn,
-  currentValues: ParamValues
+  currentValues: ParamValues,
+  reasoningLog: (string | undefined)[]
 ): Promise<AiResponse> {
   let raw = firstRaw;
   let repaired = 0;
+
+  /** 思考日志：首轮 + 各修复轮按轮次分段（给用户/日志排查问题用）。 */
+  const reasoningText = (): string | undefined =>
+    reasoningLog.filter((r): r is string => !!r && r.trim().length > 0).length > 0
+      ? reasoningLog
+          .map((r, i) => (r && r.trim() ? `【第 ${i + 1} 轮】${r.trim()}` : ''))
+          .filter(Boolean)
+          .join('\n\n')
+      : undefined;
 
   for (;;) {
     let parsed: { action: AiAction; narration: string } | null = null;
@@ -122,20 +141,22 @@ async function generateOnce(
       ];
       const retried = await repair(cfg, ctx, userMessage, raw, problems, '', repaired);
       if (retried) {
-        raw = retried;
+        raw = retried.raw;
+        reasoningLog.push(retried.reasoning);
         repaired += 1;
         continue;
       }
       return {
         narration: '',
         raw,
+        reasoning: reasoningText(),
         error: `AI 输出无法解析为合法 JSON（可能混入了多余文本或被截断）。输出开头：${raw.slice(0, 120)}`,
         rerollContext: { userMessage, problems, slices: '', previousRaw: raw },
       };
     }
 
     if (parsed.action.type !== 'replaceSource') {
-      return { action: parsed.action, narration: parsed.narration, raw };
+      return { action: parsed.action, narration: parsed.narration, raw, reasoning: reasoningText() };
     }
 
     const action = parsed.action;
@@ -148,7 +169,7 @@ async function generateOnce(
 
     let outcome: VerifyOutcome;
     try {
-      outcome = await verify(action.scad, values, specs);
+      outcome = await verify(action.scad, values, specs, action.shape_spec);
     } catch (e) {
       outcome = {
         ok: false,
@@ -169,6 +190,7 @@ async function generateOnce(
           action,
           narration: parsed.narration,
           raw,
+          reasoning: reasoningText(),
           verification: { status: 'passed', notes: [...outcome.notes, review.reason] },
         };
       }
@@ -178,7 +200,8 @@ async function generateOnce(
 
     const retried = await repair(cfg, ctx, userMessage, raw, problems, outcome.summaryText, repaired);
     if (retried) {
-      raw = retried;
+      raw = retried.raw;
+      reasoningLog.push(retried.reasoning);
       repaired += 1;
       continue;
     }
@@ -187,6 +210,7 @@ async function generateOnce(
       action,
       narration: parsed.narration,
       raw,
+      reasoning: reasoningText(),
       verification: { status: 'failed', notes: problems },
       rerollContext: {
         userMessage,
@@ -207,7 +231,7 @@ async function repair(
   problems: string[],
   slices: string,
   repairedRounds: number
-): Promise<string | null> {
+): Promise<{ raw: string; reasoning?: string } | null> {
   if (repairedRounds >= MAX_AUTO_REPAIR_ROUNDS) return null;
   logger.info(
     'ai',
@@ -222,7 +246,7 @@ async function repair(
   ];
   try {
     const out = await callProvider(cfg, ctx.system, ctx.userText, ctx.images, ctx.temperature, history);
-    return out.text;
+    return { raw: out.text, reasoning: out.reasoning };
   } catch {
     return null; // 修复调用失败就交回用户，不掩盖原始问题
   }
@@ -235,7 +259,7 @@ async function reviewDesign(
   outcome: VerifyOutcome
 ): Promise<{ pass: boolean; reason: string }> {
   const sys =
-    '你是 3D 打印模型的几何审核员。任务：①从用户需求里列出点名的全部特征；②对照设计计划与模型三视图逐项核对，每个特征是否真的做出来了（格子数、分腔数、镂空、层次数、退台这类可数特征要数出来）；③整体轮廓与比例是否与需求相符。用户点名真实地标/形象时（如广州塔、埃菲尔铁塔），先凭你自己的知识独立写出它的标志性轮廓特征，再拿去核对设计计划与三视图——设计计划本身把目标轮廓写错也要判 fail（如广州塔的双曲面收腰被写成退台锥形）。有一项特征缺失或轮廓明显不符就判 fail。只输出严格 JSON：{"verdict":"pass"|"fail","reason":"一句话中文结论（fail 时引用缺失的特征名或比例数字）"}';
+    '你是独立几何审核员，不隶属于生成者。生成者写下的 design_plan / shape_spec 同样可能是错的，不许照单核对。任务：①从用户需求列出点名的全部特征；②先写下 3 条"这个模型可能错在哪"的假设（形状张冠李戴/可数特征缺失/轮廓方向错），再逐条对照证据验证或排除；③逐项核对特征（格子数、分腔数、镂空、层次数、退台这类可数特征要数出来）；④核对整体轮廓与比例。用户点名真实地标/形象时（如广州塔、埃菲尔铁塔），先凭你自己的知识独立写出它的标志性轮廓特征再核对——设计计划本身把目标轮廓写错也要判 fail；不得以"信息不足"为由放行，信息不足就按已有证据判。只输出严格 JSON：{"verdict":"pass"|"fail","reason":"一句话中文结论（fail 时引用缺失的特征名或比例数字）"}';
 
   const passImage = !!outcome.screenshot && isMultimodal(cfg);
 
@@ -262,11 +286,15 @@ async function reviewDesign(
     const match = /\{[\s\S]*\}/.exec(raw);
     const obj = match ? (JSON.parse(match[0]) as { verdict?: string; reason?: string }) : null;
     if (!obj || (obj.verdict !== 'pass' && obj.verdict !== 'fail')) {
-      return { pass: true, reason: '（审核输出无法解析，视为通过）' };
+      // v0.8.0-beta.1：审核输出无法解析不再默认放行——按失败进修复轮，
+      // 由修复轮重新给出可判定的证据（调研 8.4：自审偏差，默认一切都是诚实的）
+      return { pass: false, reason: '审核输出无法解析：请重新逐项核对特征清单与轮廓比例后给出明确结论' };
     }
     return { pass: obj.verdict === 'pass', reason: obj.reason ?? '' };
-  } catch {
-    return { pass: true, reason: '（审核调用失败，视为通过）' };
+  } catch (e) {
+    // 审核调用失败同样不放行：进修复轮（答非所问/网络抖动由修复轮重新审核兜底）
+    logger.warn('ai', `形状审核调用失败，视为未通过：${e instanceof Error ? e.message : String(e)}`);
+    return { pass: false, reason: '审核未能完成（调用失败）：请按特征清单与形状规格逐项自查，确认没有特征缺失与轮廓错位' };
   }
 }
 
@@ -279,6 +307,14 @@ function buildRerollFeedback(ctx: NonNullable<AiResponse['rerollContext']>): str
   if (ctx.slices) {
     lines.push('', '你代码的真实网格摘要：', ctx.slices);
   }
-  lines.push('', `用户原始需求不变："${ctx.userMessage}"。请修复后重新输出完整 JSON（design_plan / self_check 与修复后的代码保持一致）。`);
+  lines.push(
+    '',
+    '分层修复，按问题层级修对应的东西，不要整份推倒重来：',
+    '- [计划]/[形状] 类数值偏差 → 先改正 shape_spec 里 profile 的数值（用实测值回填），再同步代码里的 PROFILE 常量；',
+    '- [编译]/[静态检查]/[结构] 类 → 只改出问题的构造，保留其余模块；',
+    '- [审核] 类 → 对照审核理由逐项改特征，同样先改规格再改代码。',
+    '',
+    `用户原始需求不变："${ctx.userMessage}"。请修复后重新输出完整 JSON（design_plan / shape_spec 与修复后的代码保持一致）。`
+  );
   return lines.join('\n');
 }

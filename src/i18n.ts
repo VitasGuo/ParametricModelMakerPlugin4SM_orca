@@ -23,6 +23,7 @@ const en: Record<string, string> = {
   新建项目: 'New Project',
   打开: 'Open',
   '打开…': 'Open…',
+  '打开 SCAD 文件…': 'Open SCAD File…',
   保存: 'Save',
   保存项目: 'Save Project',
   '保存当前版本到历史': 'Save Version to History',
@@ -145,6 +146,10 @@ const en: Record<string, string> = {
   项目: 'Projects',
   保存当前项目: 'Save current project',
   '导入项目 JSON': 'Import project JSON',
+  '导入 SCAD 文件': 'Import SCAD file',
+  'SCAD 文件为空': 'SCAD file is empty',
+  '检测到 include/use 外部库引用：浏览器内没有第三方库，引用的模块会静默丢失':
+    'This file references third-party libraries (include/use), which are not available in the browser — those modules will be silently missing',
   '还没有保存的项目。点上方"保存当前项目"即可。':
     'No saved projects yet. Click “Save current project” above.',
   删除: 'Delete',
@@ -172,11 +177,12 @@ const en: Record<string, string> = {
   'AI 生成': 'AI generated',
   手动保存: 'Manual save',
   项目快照: 'Project snapshot',
+  'SCAD 导入': 'SCAD import',
   清空历史: 'Clear history',
   '历史版本已清空': 'History cleared',
   '当前代码已在历史中': 'This code is already in history',
-  '还没有历史版本。AI 生成、载入范例时会自动命名保存；也可以在「文件 → 保存当前版本到历史」手动快照。':
-    'No history yet. AI generations and loaded examples are auto-named and saved; you can also use File → Save Version to History for a manual snapshot.',
+  '还没有历史版本。AI 生成、载入范例、导入 SCAD 时会自动命名保存；也可以在「文件 → 保存当前版本到历史」手动快照。':
+    'No history yet. AI generations, loaded examples, and imported SCAD files are auto-named and saved; you can also use File → Save Version to History for a manual snapshot.',
   版本: 'Version',
   开发者: 'Developer',
   许可证: 'License',
@@ -262,6 +268,20 @@ const en: Record<string, string> = {
     'Ollama / LM Studio / vLLM etc.; make sure the endpoint allows CORS',
   模型名: 'Model name',
   自定义: 'Custom',
+
+  // bench
+  '评测基准…': 'Benchmark…',
+  停止: 'Stop',
+  '评测已停止': 'Benchmark stopped',
+  '点击查看评测面板': 'Click to view the benchmark panel',
+  '关闭浮窗': 'Close the floating card',
+  '这是本地评测基准：题目与参考答案只用于判分，永远不会进入 AI 生成提示（防透题）。评测使用你在设置里配置的模型，结果受模型能力、网络与配额影响。关闭本面板不会中止运行，进度显示在右下角浮窗。':
+    'Local benchmark: prompts and answer keys are used for scoring only and never enter the AI generation prompt (no leakage). It runs on the model configured in Settings; results depend on model capability, network, and quota. Closing this panel does not stop the run — progress stays in the bottom-right floating card.',
+  '点击「开始评测」运行全部 20 题：每道题走完整生成链路（含自动修复与形状审核），再用人工参考答案判分。关闭面板后会在右下角浮窗继续运行。':
+    'Click “Run benchmark” to run all 20 cases: each goes through the full generation loop (auto-repair + shape review) and is scored against the human-written answer key. Closing the panel keeps it running in the bottom-right floating card.',
+  '生成中…': 'Generating…',
+  '模型未产出代码': 'The model produced no code',
+  收起思考过程: 'Collapse reasoning',
 };
 
 const patterns: Array<[RegExp, string]> = [
@@ -272,6 +292,7 @@ const patterns: Array<[RegExp, string]> = [
   [/^已载入范例：(.+)$/, 'Loaded example: $1'],
   [/^已打开「(.+)」$/, 'Opened “$1”'],
   [/^已导入「(.+)」$/, 'Imported “$1”'],
+  [/^已导入 SCAD 文件：(.+)$/, 'Imported SCAD file: $1'],
   [/^字体已保存：(.+)$/, 'Font saved: $1'],
   [/^当前字体：(.+)$/, 'Current font: $1'],
   [/^删除项目「(.+)」？$/, 'Delete project “$1”?'],
@@ -288,6 +309,13 @@ const patterns: Array<[RegExp, string]> = [
   [/^未验证（跳过）([\s\S]*)$/, 'Not verified (skipped)$1'],
   [/^(.+) 在浏览器里需要代理；请填写代理地址，或改用 OpenRouter$/,
     '$1 needs a browser proxy; set a proxy URL or use OpenRouter'],
+  [/^评测基准（(\d+) 题）$/, 'Benchmark ($1 cases)'],
+  [/^开始评测（(\d+) 题）$/, 'Run benchmark ($1 cases)'],
+  [/^进度 (\d+)\/(\d+) · 通过 (\d+) · 通过率 (\d+)%$/, 'Progress $1/$2 · Passed $3 · Pass rate $4%'],
+  [/^进度 (\d+)\/(\d+) · 通过 (\d+) · 通过率 (\d+)% · 运行中…$/, 'Progress $1/$2 · Passed $3 · Pass rate $4% · running…'],
+  [/^评测完成：通过 (\d+)\/(\d+)（(\d+)%）· 点击查看详情$/, 'Benchmark done: $1/$2 passed ($3%) · click for details'],
+  [/^评测待开始：(\d+) 题 · 点击打开面板$/, '$1 cases ready · click to open'],
+  [/^思考过程（(\d+) 字）$/, 'Reasoning ($1 chars)'],
 ];
 
 let lang: Lang = detectLang();

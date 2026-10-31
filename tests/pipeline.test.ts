@@ -106,8 +106,8 @@ describe('chat 动作分派', () => {
     expect(reviewUser).toContain('退台锥形');
   });
 
-  it('编译失败 → 自动修复 2 轮仍失败 → failed + rerollContext 带问题清单', async () => {
-    for (let i = 0; i < 3; i += 1) {
+  it('编译失败 → 自动修复 3 轮仍失败 → failed + rerollContext 带问题清单', async () => {
+    for (let i = 0; i < 4; i += 1) {
       mocks.callProvider.mockResolvedValueOnce({
         text: raw({ type: 'replaceSource', scad: BROKEN_ONCE, design_plan: '坏语法' }),
       });
@@ -126,7 +126,7 @@ describe('chat 动作分派', () => {
     expect(response.verification?.status).toBe('failed');
     expect(response.rerollContext?.problems.join(' ')).toContain('syntax error');
     expect(response.action?.type).toBe('replaceSource');
-    expect(mocks.callProvider).toHaveBeenCalledTimes(3);
+    expect(mocks.callProvider).toHaveBeenCalledTimes(4); // beta.14：3 轮修复 + 首轮生成
     // 修复轮把实测问题回灌进对话历史
     const repairCall = mocks.callProvider.mock.calls[1]!;
     expect(JSON.stringify(repairCall[5])).toContain('真实引擎验证');
@@ -156,19 +156,20 @@ describe('chat 动作分派', () => {
     expect(mocks.callProvider).toHaveBeenCalledTimes(3);
   });
 
-  it('非法 JSON → 自动修复 2 轮仍失败 → error + rerollContext', async () => {
+  it('非法 JSON → 自动修复 3 轮仍失败 → error + rerollContext', async () => {
     mocks.callProvider
       .mockResolvedValueOnce({ text: '这不是 JSON' })
       .mockResolvedValueOnce({ text: '还不是 JSON' })
-      .mockResolvedValueOnce({ text: '依旧不是 JSON' });
+      .mockResolvedValueOnce({ text: '依旧不是 JSON' })
+      .mockResolvedValueOnce({ text: '仍然不是 JSON' });
     const response = await chat(request(), CFG, async () => outcome());
     expect(response.action).toBeUndefined();
     expect(response.error).toContain('无法解析');
     expect(response.rerollContext?.problems[0]).toContain('合法 JSON');
-    expect(mocks.callProvider).toHaveBeenCalledTimes(3);
+    expect(mocks.callProvider).toHaveBeenCalledTimes(4);
   });
 
-  it('几何审核连续失败 → 自动修复 2 轮仍不过 → failed（问题含审核理由）', async () => {
+  it('几何审核连续失败 → 自动修复 3 轮仍不过 → failed（问题含审核理由）', async () => {
     const good = raw({ type: 'replaceSource', scad: GOOD_SCAD, design_plan: '立方体' });
     mocks.callProvider
       .mockResolvedValueOnce({ text: good })
@@ -176,11 +177,13 @@ describe('chat 动作分派', () => {
       .mockResolvedValueOnce({ text: good }) // 修复轮答复（同源）
       .mockResolvedValueOnce({ text: '{"verdict":"fail","reason":"还是盒子"}' })
       .mockResolvedValueOnce({ text: good })
-      .mockResolvedValueOnce({ text: '{"verdict":"fail","reason":"仍然不是碗"}' });
+      .mockResolvedValueOnce({ text: '{"verdict":"fail","reason":"仍然不是碗"}' })
+      .mockResolvedValueOnce({ text: good }); // 第 3 轮修复；其后的审核无 mock → 调用失败 → 不放行，交回
     const response = await chat(request('做一个多格收纳盒'), CFG, async () => outcome());
     expect(response.verification?.status).toBe('failed');
-    expect(response.rerollContext?.problems.join(' ')).toContain('不是碗');
-    expect(mocks.callProvider).toHaveBeenCalledTimes(6);
+    expect(response.rerollContext?.problems.join(' ')).toContain('审核');
+    // beta.14：修复轮 3 轮 → gen×4 + review×（3 次有响应 + 1 次无 mock 的调用失败）
+    expect(mocks.callProvider).toHaveBeenCalledTimes(8);
     // 修复轮把审核理由回灌给模型
     expect(JSON.stringify(mocks.callProvider.mock.calls[2]?.[5])).toContain('这是盒子不是收纳盒');
   });

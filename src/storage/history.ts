@@ -6,7 +6,7 @@
 
 import type { ParamValues } from '../engine/types.js';
 
-export type HistoryAction = 'ai' | 'example' | 'manual' | 'project' | 'image';
+export type HistoryAction = 'ai' | 'example' | 'manual' | 'project' | 'image' | 'file';
 
 export interface HistoryEntry {
   id: string;

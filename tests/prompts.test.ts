@@ -11,6 +11,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildSystemPrompt, buildUserContext, extractBalancedJson, parseAiOutput, OUTPUT_SCHEMA } from '../src/core/prompts.js';
 import { EXAMPLES, PROMPT_FULL_IDS, examplesToPromptText, getExample } from '../src/core/examples.js';
+import { specFingerprint } from '../src/core/shape-ir.js';
+import { BENCH_CASES } from '../src/bench/cases.js';
 import type { EditorState } from '../src/core/types.js';
 
 const SCAD = `/* [Box] */
@@ -68,6 +70,28 @@ describe('buildSystemPrompt', () => {
     expect(p).toContain('禁止照抄范例的默认轮廓'); // design_plan ④
     expect(p).toContain('只借方法、不借参数'); // 范例库 header 例外
     expect(p).toContain('不是来自范例的默认参数'); // workflow 轮廓优先
+  });
+
+  it('形状契约（beta.14 回归）：shape_spec 可测量规格 + PROFILE 常量约定', () => {
+    const p = buildSystemPrompt();
+    expect(p).toContain('"shape_spec"');
+    expect(p).toContain('"kind": "tower_profile"');
+    expect(p).toContain('waist_at'); // 腰位是明确的数字判据
+    expect(p).toContain('avoid'); // 负向签名（退台锥/单调锥）
+    expect(p).toContain('PROFILE = [[z, r], ...]'); // 计划-代码一致性约定
+  });
+
+  it('bench 题目不透题：题面与参考答案不进 system prompt / 范例库', () => {
+    const p = buildSystemPrompt();
+    const exampleText = examplesToPromptText();
+    for (const c of BENCH_CASES) {
+      expect(p, `prompt 泄漏进 system prompt：${c.id}`).not.toContain(c.prompt);
+      expect(exampleText, `prompt 泄漏进范例库：${c.id}`).not.toContain(c.prompt);
+      // 参考答案的数值指纹（如 "0.00|0.70,0.15|1.00,…"）也不得出现在提示里
+      const fp = specFingerprint(c.reference);
+      expect(p, `参考答案指纹泄漏：${c.id}`).not.toContain(fp);
+      expect(exampleText, `参考答案指纹泄漏进范例库：${c.id}`).not.toContain(fp);
+    }
   });
 
   it('体积受控：范例分两级注入，整体不超过 80k 字符', () => {
