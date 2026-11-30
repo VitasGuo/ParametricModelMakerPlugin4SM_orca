@@ -7,7 +7,7 @@
 **仓库 / Repository**: https://github.com/VitasGuo/ParametricModelMakerPlugin4SM_orca<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
-> **Beta 预览版 / Beta preview — v0.8.0-beta.4**
+> **Beta 预览版 / Beta preview — v0.8.0-beta.5**
 > 核心建模链路与 50 个范例已通过真实引擎 + 结构审计回归；插件安装脚本与各家 AI Provider 的兼容性仍在收集反馈，接口和范例可能继续调整。
 > The core modeling pipeline and all 50 examples pass real-engine and mesh-audit regression. The installer and provider compatibility are still collecting feedback; APIs and examples may change.
 
@@ -23,8 +23,8 @@ This repository ships two deliverables built on the same codebase:
    纯静态 SPA，自带 OpenSCAD WASM 引擎、CodeMirror 编辑器、Customizer 参数面板、Three.js 预览和 AI 建模助手。可单独部署，也可以被任意网页以 iframe 嵌入。<br>
    A pure static SPA bundling the OpenSCAD WASM engine, a CodeMirror editor, a Customizer parameter panel, a Three.js preview, and an AI modeling assistant. Deploy it on its own, or embed it from any web page via iframe.
 2. **Snapmaker Orca 侧边栏插件 / Snapmaker Orca sidebar plugin**
-   把上述工作台作为左侧栏第四个标签「AI 参数化模型」嵌入 Orca 的 Flutter Web 界面，一键安装、一键卸载。<br>
-   Embeds the workbench into Orca's Flutter web UI as a fourth sidebar tab, "AI Parametric Model", with one-click install and uninstall.
+   把上述工作台嵌入 Orca 的 Flutter Web 界面，作为左侧原生标签（最多 4 项）下方的「AI 参数化模型」标签，一键安装、一键卸载。<br>
+   Embeds the workbench into Orca's Flutter web UI as an "AI Parametric Model" tab below the native sidebar tabs (up to four), with one-click install and uninstall.
 
 所有模型都在浏览器内用 OpenSCAD WASM 真实编译（不是近似求值），导出的 STL / 3MF 可直接切片打印。
 
@@ -67,7 +67,7 @@ Every model is compiled for real by OpenSCAD WASM inside the browser (not by an 
 
 ### 环境要求 / Requirements
 
-- Snapmaker Orca（已在 1.8.5 验证 / verified on 1.8.5）
+- Snapmaker Orca（已在 2.4.2 验证 / verified on 2.4.2）
 - Windows 10/11
 - Node.js 18+（本地 AI 代理需要；缺失时安装脚本会提示下载地址 / required by the local AI proxy; the installer points you to a download if it is missing）
 
@@ -86,9 +86,9 @@ Every model is compiled for real by OpenSCAD WASM inside the browser (not by an 
 - 注入 `<script src="/web/flutter_web/model-lab/plugin.js"></script>`<br>Inject `<script src="/web/flutter_web/model-lab/plugin.js"></script>`
 - 安装并启动本地 AI 代理，写入开机启动项<br>Install and start the local AI proxy and register it for auto-start
 
-安装完成后打开 Orca，左侧栏「近期文件」下方会出现 **AI 参数化模型** 标签。
+安装完成后打开 Orca，左侧原生标签栏下方会出现 **AI 参数化模型** 标签。
 
-After installation, open Orca — an **AI Parametric Model** tab appears below "Recent Files" in the left sidebar.
+After installation, open Orca — an **AI Parametric Model** tab appears below the native sidebar tabs.
 
 ### 卸载 / Uninstall
 

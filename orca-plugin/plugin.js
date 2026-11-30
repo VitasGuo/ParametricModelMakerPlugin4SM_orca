@@ -3,7 +3,7 @@
  *
  * 由 install.ps1 注入到 /web/flutter_web/index.html。
  * Flutter 的标签栏是 canvas 绘制，没有 DOM 插件 API，所以这里用
- * 固定定位的 overlay 在左侧第三项下方增加一个 "AI 建模" 标签，
+ * 固定定位的 overlay 在左侧原生标签（登录后共 4 项）下方增加一个 "AI 建模" 标签，
  * 点击后在右侧内容区用 iframe 加载 /web/flutter_web/model-lab/。
  *
  * 设计约束：
@@ -21,7 +21,7 @@
 
   var CONFIG = {
     sidebarWidth: 262, // CSS px，来自 Orca 1.8.5 截图测量（物理 327 / DPR 1.25）
-    tabTop: 312, // 第三个标签底部：171 + 3 * 47
+    tabTop: 359, // 第四个标签底部：171 + 4 * 47（新版登录后第四项是「打印历史」）
     tabHeight: 47,
     appUrl: '/web/flutter_web/model-lab/index.html',
     label: 'AI 参数化模型',
@@ -55,7 +55,7 @@
     style.textContent = [
       '#model-lab-orca-tab{',
       '  position:fixed;left:0;top:' + CONFIG.tabTop + 'px;width:' + CONFIG.sidebarWidth + 'px;height:' + CONFIG.tabHeight + 'px;',
-      '  z-index:2147483001;display:flex;align-items:center;gap:10px;padding:0 16px 0 48px;box-sizing:border-box;',
+      '  z-index:2147483001;display:flex;align-items:center;gap:5px;padding:0 16px 0 42px;box-sizing:border-box;',
       '  border:0;border-radius:0 8px 8px 0;background:transparent;color:#35373b;',
       '  font:400 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;',
       '  cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s;',
