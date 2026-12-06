@@ -93,8 +93,7 @@ C# / WebView2（原生 helper）· Node.js（本地代理）。
 - 当前是 **v1.0.0**：10 个标签已在 Orca 2.4.2 实机验证；
 - 这是**非官方社区项目**，与 Snapmaker 无隶属关系；安装脚本会改 Orca 安装目录下的
   `index.html`（有备份、可恢复），请自行评估风险；
-- 为避免法律与合规风险，固定标签不预置 MakerWorld / MakerLab 等第三方模型站；
-  需要的话请通过自定义标签自行添加；
+- 为避免法律与合规风险，固定标签不预置第三方模型站；需要的话请通过自定义标签自行添加；
 - 所有标签依赖 WebView2 Runtime 与系统 `csc.exe`；helper 编译失败时只会显示错误卡；
 - API Key 明文存本机 WebView2 profile，建议只在个人设备使用；
 - `openscad.wasm` 约 10.6MB，首次加载需下载；中文 `text()` 需要上传系统字体。
