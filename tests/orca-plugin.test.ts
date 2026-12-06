@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.8 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
+describe('Orca 插件资源（v1.0.9 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -68,9 +68,9 @@ describe('Orca 插件资源（v1.0.8 纯原生 WebView2，5 固定 + 5 自定义
     expect(plugin).toContain('suppressFocusHideUntil');
     expect(plugin).toContain('document.hasFocus()');
     expect(plugin).toContain("'keydown'");
-    // helper 自行收起后同步标签状态
-    expect(plugin).toContain('installNativeStateWatcher');
-    expect(plugin).toContain('activeSeenVisible');
+    // 页面判定不再靠定时轮询
+    expect(plugin).not.toContain('setInterval(updateRouteVisibility');
+    expect(plugin).not.toContain('installNativeStateWatcher');
     // 预留槽位与标签高度不变；行高 1.4 避免中文字形底部被 overflow:hidden 裁切
     expect(plugin).toContain('reservedSlots: 3');
     expect(plugin).toContain('tabHeight: 47');
@@ -198,13 +198,15 @@ describe('Orca 插件资源（v1.0.8 纯原生 WebView2，5 固定 + 5 自定义
     expect(native).toContain('const double TopChromeCss = 68.0');
     expect(native).toContain('const double FooterCss = 24.0');
     expect(native).toContain('CalcBounds(bool reserveFooter)');
-    // Orca 是 Flutter canvas：用原生焦点变化跟随 Orca 标签切换
-    expect(native).toContain('CheckOrcaFocus');
+    // Orca 是 Flutter canvas：用 WinEvent 焦点事件跟随 Orca 标签切换，不轮询
+    expect(native).toContain('SetWinEventHook');
+    expect(native).toContain('EVENT_OBJECT_FOCUS');
+    expect(native).toContain('OnFocusChanged');
+    expect(native).toContain('pendingHideAt');
     expect(native).toContain('GetForegroundWindow');
-    expect(native).toContain('GetGUIThreadInfo');
     expect(native).toContain('SetFocus');
     expect(native).toContain('MoveFocus');
-    expect(native).toContain('hide: orca ui focused');
+    expect(native).toContain('hide: focus returned to orca ui');
 
     const core = readFileSync(
       new URL('../orca-plugin/native/Microsoft.Web.WebView2.Core.dll', import.meta.url)

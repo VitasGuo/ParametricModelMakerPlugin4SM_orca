@@ -7,9 +7,36 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.8（跟随 Orca 标签收起）
+## 当前版本：v1.0.9（事件驱动跟随 Orca 标签）
 
-### v1.0.8 已完成
+### v1.0.9 已完成
+
+用户指出 v1.0.8 的 300ms 焦点轮询是较差的兜底；正确方向是让 WebView 的可见性
+跟随 Orca 页面状态，而不是定时探测。
+
+1. **NativeHost.cs 改为事件驱动**
+   - `SetWinEventHook(EVENT_OBJECT_FOCUS, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`；
+   - 用户点击 Orca 顶部 / 左侧标签、菜单、侧栏时，焦点事件到达，记录
+     `pendingHideAt = now + 350ms`；
+   - Tick 只保留命令文件轮询（JSON 协议本身需要）；到期仍未收到新的 `/native/open`
+     才 `HideAll`；
+   - 切换插件标签时，新的 open 命令会调用 `ShowTarget` 取消待收起，避免闪烁；
+   - 删除 `GetGUIThreadInfo` / `CheckOrcaFocus` / 900ms 宽限 / 两拍计数。
+2. **plugin.js 去掉页面判定轮询**
+   - 删除 500ms 路由轮询与 700ms `/native/status` 轮询；
+   - 保留 `pushState` / `replaceState` / `popstate` / `hashchange` 路由事件；
+   - 保留 `pointerdown` / `focus` / `keydown` 兜底；由 Orca 焦点触发的收起会同步
+     清掉标签高亮与底栏。
+3. 版本 1.0.9；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `csc` 编译 `NativeHost.cs` ✓
+- `node --check` 插件与代理 ✓
+- `npm run typecheck` ✓
+- `npm test` ✓
+- `npm run build` ✓
+
+### v1.0.8 已完成（已被 v1.0.9 的事件驱动方案取代）
 
 用户反馈：打开 Space 后切到 Orca 的「准备 / 预览」页，原生 WebView 仍盖在 Orca 上。
 根因是 Orca 是 Flutter canvas，内部切页不一定改 URL，也不一定派发 DOM pointerdown，
@@ -315,8 +342,10 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.9（2026-12-06）**：用 `SetWinEventHook` 监听焦点事件替代 300ms 轮询；
+  去掉路由与 `/native/status` 轮询，切到 Orca 标签时事件驱动收起 WebView。
 - **v1.0.8（2026-12-06）**：原生焦点感知 + focus / keydown 兜底，切到 Orca
-  设备 / 准备 / 预览 / 项目页时自动收起 WebView。
+  设备 / 准备 / 预览 / 项目页时自动收起 WebView（轮询方案，已被 v1.0.9 取代）。
 - **v1.0.7（2026-12-06）**：AI 工作台底栏与插件底栏统一为「WebView 侧栏集成插件」，
   英文 `WebView Sidebar Plugin`。
 - **v1.0.6（2026-12-06）**：WebView 顶部 66→68；插件标签只在 Orca 主页显示，

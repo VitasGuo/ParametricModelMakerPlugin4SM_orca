@@ -10,7 +10,7 @@
 OpenSCAD，预览、调参后导出 STL / 3MF。它既是插件的第 5 个标签，也能单独部署成一个
 普通网页。
 
-**版本** v1.0.8 · **开发者** VitasGuo · **许可证** [GPL-2.0-only](LICENSE) ·
+**版本** v1.0.9 · **开发者** VitasGuo · **许可证** [GPL-2.0-only](LICENSE) ·
 **仓库** https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin
 
 ---
@@ -282,9 +282,10 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 - **标签位置**：Orca 原生标签底部 359 px + 预留 3 × 47 px，从 500 px 开始，
   每个标签 47 px；窗口较矮时容器可滚动。
 - **只显示在主页**：`/home`、`/`、`/web/flutter_web` 显示；设备、准备、预览、项目页
-  自动隐藏标签和原生窗口。Orca 内部切页不一定改 URL，所以页面同时监听
-  `pointerdown` / `focus` / `keydown`，原生 helper 还会根据键盘焦点回到 Orca UI
-  自动收起，三条路径互为兜底。
+  自动隐藏标签和原生窗口。Orca 内部切页不一定改 URL，所以页面监听
+  `pointerdown` / `focus` / `keydown`，原生 helper 再用
+  `SetWinEventHook(EVENT_OBJECT_FOCUS)` 监听焦点事件；三条路径都来自真实事件，
+  不做定时轮询。
 - **数据目录**：`%LOCALAPPDATA%\ParametricModelMaker4SM_orca`（沿用旧目录名以保留
   已登录 profile 和配置）。
 

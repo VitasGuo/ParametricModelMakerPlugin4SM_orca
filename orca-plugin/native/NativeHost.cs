@@ -30,21 +30,6 @@ class ModelLabNativeHost
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
 
-    // GetGUIThreadInfo 用：判断键盘焦点是否还在插件自己的 WebView2 里。
-    [StructLayout(LayoutKind.Sequential)]
-    struct GUITHREADINFO
-    {
-        public int cbSize;
-        public int flags;
-        public IntPtr hwndActive;
-        public IntPtr hwndFocus;
-        public IntPtr hwndCapture;
-        public IntPtr hwndMenuOwner;
-        public IntPtr hwndMoveSize;
-        public IntPtr hwndCaret;
-        public RECT rcCaret;
-    }
-
     [DllImport("user32.dll")]
     static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")]
@@ -62,8 +47,6 @@ class ModelLabNativeHost
     [DllImport("user32.dll")]
     static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
     [DllImport("user32.dll")]
-    static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
-    [DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")]
     static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -75,8 +58,16 @@ class ModelLabNativeHost
     static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+    // 焦点事件钩子：事件驱动感知用户是否已点回 Orca UI，不做轮询。
+    [DllImport("user32.dll")]
+    static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmod,
+        WinEventProc proc, uint idProcess, uint idThread, uint flags);
+    [DllImport("user32.dll")]
+    static extern bool UnhookWinEvent(IntPtr hook);
 
     delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+    delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr hwnd,
+        int idObject, int idChild, uint thread, uint time);
 
     const uint SWP_NOSIZE = 0x0001;
     const uint SWP_NOMOVE = 0x0002;
@@ -84,6 +75,9 @@ class ModelLabNativeHost
     const uint SWP_SHOWWINDOW = 0x0040;
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
+    const uint EVENT_OBJECT_FOCUS = 0x8005;
+    const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
     const double TopChromeCss = 68.0;
     const double SidebarCss = 262.0;
     // 外部页面底部让出插件统一底栏（24 CSS px）；App 页用自带底栏，不额外让位
@@ -119,10 +113,10 @@ class ModelLabNativeHost
     static long lastSeq;
     static string lastError = "";
     // 显示网页后先给 WebView2 焦点；用户点击 Orca 自己的标签/侧栏时焦点会移走。
-    static DateTime lastShowUtc = DateTime.MinValue;
-    static int orcaFocusTicks;
-    // SetFocus 失败时不启用原生焦点收起，避免一显示就误隐藏。
-    static bool focusAcquired;
+    // 收到“焦点回到 Orca UI”的事件后延迟收起；期间若来了新的 open 命令则取消。
+    static DateTime pendingHideAt = DateTime.MinValue;
+    static IntPtr focusHook;
+    static WinEventProc focusHookProc; // 防止委托被 GC 回收
 
     [STAThread]
     static void Main(string[] args)
@@ -153,6 +147,11 @@ class ModelLabNativeHost
         timer.Interval = 300;
         timer.Tick += delegate { Tick(); };
         timer.Start();
+
+        focusHookProc = OnFocusChanged;
+        focusHook = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, IntPtr.Zero,
+            focusHookProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        Log("focus hook=" + focusHook);
 
         var pump = new Form();
         pump.ShowInTaskbar = false;
@@ -222,7 +221,7 @@ class ModelLabNativeHost
 
     static void AttachEvents(CoreWebView2Controller controller, string tag)
     {
-        controller.GotFocus += delegate { focusAcquired = true; };
+        controller.GotFocus += delegate { pendingHideAt = DateTime.MinValue; };
         var core = controller.CoreWebView2;
         core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
@@ -284,6 +283,12 @@ class ModelLabNativeHost
         if (ready)
         {
             ProcessCommand();
+            if (visible && pendingHideAt != DateTime.MinValue && DateTime.UtcNow >= pendingHideAt)
+            {
+                pendingHideAt = DateTime.MinValue;
+                Log("hide: focus returned to orca ui");
+                HideAll();
+            }
             if (appChild == IntPtr.Zero || extChild == IntPtr.Zero)
             {
                 var known = new HashSet<IntPtr>();
@@ -300,7 +305,6 @@ class ModelLabNativeHost
             {
                 ApplyBounds();
                 BringActiveToFront();
-                CheckOrcaFocus();
             }
         }
         WriteStatus();
@@ -436,9 +440,7 @@ class ModelLabNativeHost
     {
         activeTarget = target;
         visible = true;
-        orcaFocusTicks = 0;
-        lastShowUtc = DateTime.UtcNow;
-        focusAcquired = false;
+        pendingHideAt = DateTime.MinValue;
         ApplyBounds();
         if (appChild != IntPtr.Zero) ShowWindow(appChild, target == "app" ? SW_SHOW : SW_HIDE);
         if (extChild != IntPtr.Zero) ShowWindow(extChild, target == "external" ? SW_SHOW : SW_HIDE);
@@ -461,36 +463,28 @@ class ModelLabNativeHost
         }
         catch { }
         try { SetFocus(child); } catch { }
-        focusAcquired = FocusInside(child, GetFocus());
-        Log("focus " + target + " acquired=" + focusAcquired);
+        Log("focus " + target + " inside=" + FocusInside(child, GetFocus()));
     }
 
     /**
-     * 只有“插件网页占据焦点”时才保持显示。
-     * Orca 是 Flutter canvas，内部切标签不一定改 URL，也不一定派发 DOM pointerdown；
-     * 但用户点击 Orca 顶部/左侧标签时键盘焦点一定回到 Orca UI，这里据此收起。
-     * 连续两拍（约 600ms）确认，避免切换插件标签时误收起。
+     * 事件驱动：用户点击 Orca 顶部/左侧标签、菜单或侧栏时，键盘焦点会回到
+     * Orca UI，Windows 会派发 EVENT_OBJECT_FOCUS。这里延迟 350ms 收起；
+     * 若是点击插件标签，期间的 /native/open 会调用 ShowTarget 取消这次收起。
      */
-    static void CheckOrcaFocus()
+    static void OnFocusChanged(IntPtr hook, uint eventType, IntPtr hwnd,
+        int idObject, int idChild, uint thread, uint time)
     {
-        if (!visible) { orcaFocusTicks = 0; return; }
-        if ((DateTime.UtcNow - lastShowUtc).TotalMilliseconds < 900) { orcaFocusTicks = 0; return; }
-        if (GetForegroundWindow() != orcaHwnd) { orcaFocusTicks = 0; return; }
-
-        IntPtr activeChild = activeTarget == "app" ? appChild : extChild;
-        if (FocusInside(activeChild, GetForegroundFocus()) || FocusInside(activeChild, GetFocus()))
+        try
         {
-            focusAcquired = true;
-            orcaFocusTicks = 0;
-            return;
+            if (!visible || hwnd == IntPtr.Zero) return;
+            if (GetForegroundWindow() != orcaHwnd) return;
+            IntPtr activeChild = activeTarget == "app" ? appChild : extChild;
+            if (FocusInside(activeChild, hwnd)) return;
+            if (hwnd != orcaHwnd && !IsChild(orcaHwnd, hwnd)) return;
+            pendingHideAt = DateTime.UtcNow.AddMilliseconds(350);
+            Log("focus left webview hwnd=" + hwnd);
         }
-        // SetFocus 没成功时不要自动收起，退回插件侧 pointerdown / focus / keydown 兜底。
-        if (!focusAcquired) { orcaFocusTicks = 0; return; }
-        orcaFocusTicks++;
-        if (orcaFocusTicks < 2) return;
-        orcaFocusTicks = 0;
-        Log("hide: orca ui focused");
-        HideAll();
+        catch { }
     }
 
     static bool FocusInside(IntPtr root, IntPtr focus)
@@ -499,22 +493,10 @@ class ModelLabNativeHost
         return focus == root || IsChild(root, focus);
     }
 
-    static IntPtr GetForegroundFocus()
-    {
-        IntPtr fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero) return IntPtr.Zero;
-        uint pid;
-        uint tid = GetWindowThreadProcessId(fg, out pid);
-        if (tid == 0) return IntPtr.Zero;
-        GUITHREADINFO info = new GUITHREADINFO();
-        info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
-        if (!GetGUIThreadInfo(tid, ref info)) return IntPtr.Zero;
-        return info.hwndFocus;
-    }
-
     static void HideAll()
     {
         visible = false;
+        pendingHideAt = DateTime.MinValue;
         try { if (appController != null) appController.IsVisible = false; } catch { }
         try { if (extController != null) extController.IsVisible = false; } catch { }
         if (appChild != IntPtr.Zero) ShowWindow(appChild, SW_HIDE);
@@ -524,6 +506,7 @@ class ModelLabNativeHost
 
     static void Shutdown()
     {
+        try { if (focusHook != IntPtr.Zero) UnhookWinEvent(focusHook); } catch { }
         try { if (appController != null) appController.Close(); } catch { }
         try { if (extController != null) extController.Close(); } catch { }
         try { timer.Stop(); } catch { }

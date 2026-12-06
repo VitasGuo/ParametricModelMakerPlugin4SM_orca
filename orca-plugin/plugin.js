@@ -154,11 +154,8 @@
   var bootObserver = null;
   var routeHome = null;
   var routeWatcherInstalled = false;
-  var stateWatcherInstalled = false;
   // 点击插件自身 UI 时，Orca 页面会重新获得焦点；短暂抑制 focus 收起。
   var suppressFocusHideUntil = 0;
-  // helper 自己因 Orca 焦点变化收起后，同步清掉标签高亮 / 底栏
-  var activeSeenVisible = false;
   var CUSTOM_TABS_KEY = 'model-lab-orca:custom-tabs';
   var customTabs = loadCustomTabs();
 
@@ -229,7 +226,6 @@
         // 页面刷新后先收起可能残留的原生 WebView2 窗口，等用户点标签再显示
         nativeHide();
         installRouteWatcher();
-        installNativeStateWatcher();
       } finally {
         booting = false;
       }
@@ -536,29 +532,6 @@
       window.setTimeout(updateRouteVisibility, 0);
       return result;
     };
-    window.setInterval(updateRouteVisibility, 500);
-  }
-
-  function installNativeStateWatcher() {
-    if (stateWatcherInstalled) return;
-    stateWatcherInstalled = true;
-    window.setInterval(function () {
-      if (!active) return;
-      fetch(PROXY_BASE + '/native/status', { method: 'GET' })
-        .then(function (response) {
-          return response.ok ? response.json() : null;
-        })
-        .then(function (data) {
-          if (!active || !data) return;
-          if (data.visible === true) {
-            activeSeenVisible = true;
-            return;
-          }
-          // 见过 helper 显示后再变为不可见，说明是原生侧因 Orca 焦点变化自行收起
-          if (activeSeenVisible && data.visible === false) setActive(null);
-        })
-        .catch(function () {});
-    }, 700);
   }
 
   /** 按当前界面语言选择标签入口：中文用 cn 站，其他语言用 global / en 站。 */
@@ -604,7 +577,6 @@
 
   function setActive(entry) {
     active = entry;
-    activeSeenVisible = false;
     entries.forEach(function (item) {
       var on = !!entry && item === entry;
       item.tab.classList.toggle('active', on);
@@ -650,7 +622,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.8';
+  var appBuildTag = '1.0.9';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);
