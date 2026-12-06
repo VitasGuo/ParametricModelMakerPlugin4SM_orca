@@ -35,6 +35,12 @@
 - `npm run build` ✓（dist 已含 beta.13）
 - 断言：插件无 iframe / credentialless / SW 注册；五标签 URL 齐全；
   build tag 与 package.json 同步；安装脚本清理旧 SW
+- Orca 2.4.2 实机（beta.13 安装后）：
+  - 左侧原生标签下方显示五个插件标签，顶部「文件 / 准备 / 预览」工具栏保留
+  - AI 参数化模型正常加载（默认模型 3D 预览可见，build tag `0.8.0-beta.13`）
+  - MakerWorld `https://makerworld.com.cn/zh` 与 MakerLab
+    `https://makerworld.com.cn/zh/makerlab?from=navbar` 均在原生 WebView2 中正常渲染
+  - 安装目录无 `model-lab-sw.js`；`plugin.js` / `local-proxy.mjs` 与工作区哈希一致
 
 **已知边界**：旧 iframe 数据仍只迁移一次 `model-lab-web:*`；CJK 字体需重新上传；
 五个标签全部依赖原生 helper，helper 不可用时只有错误卡，无网页降级。
