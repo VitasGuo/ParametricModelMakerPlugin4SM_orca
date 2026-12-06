@@ -1,5 +1,5 @@
 /**
- * Model Lab — Snapmaker Orca 侧边栏集成插件。
+ * Snapmaker Orca WebView 侧栏集成插件 — 左侧标签脚本。
  *
  * 由 install.ps1 注入到 /web/flutter_web/index.html。
  * Flutter 的标签栏是 canvas 绘制，没有 DOM 插件 API，所以这里用
@@ -368,7 +368,7 @@
       } else {
         tab.type = 'button';
       }
-      tab.title = initialLabel + ' · ' + (config.local ? 'Model Lab' : config.url);
+      tab.title = config.local ? initialLabel : initialLabel + ' · ' + config.url;
       tab.setAttribute('aria-label', initialLabel);
       tab.setAttribute('aria-pressed', 'false');
       tab.innerHTML =
@@ -520,7 +520,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.2';
+  var appBuildTag = '1.0.3';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);

@@ -1,5 +1,5 @@
 /**
- * Model Lab 原生 WebView2 宿主。
+ * Snapmaker Orca WebView 侧栏集成插件 - 原生 WebView2 宿主。
  *
  * 一个进程内两个 WebView2 controller，均嵌入 Orca 内容区：
  * - app：AI 参数化模型（本地 /web/flutter_web/model-lab/index.html，持久 profile）

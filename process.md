@@ -7,7 +7,43 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.2（顶栏 +2px、标签文字行高修复）
+## 当前版本：v1.0.3（安装器与项目定义统一）
+
+### v1.0.3 已完成
+
+用户指出安装 bat 对软件的描述仍是旧项目定义。全面检查安装 / 卸载 / 快捷方式 / 日志 /
+源码头部，统一为 README 的项目定义：
+
+- **安装器**
+  - `install.bat` 控制台标题：`Snapmaker Orca WebView 侧栏集成插件 - 安装`；
+  - `install.ps1` 横幅：`Snapmaker Orca WebView 侧栏集成插件 - 安装` +
+    `5 个固定标签 + 5 个自定义标签 · 原生 WebView2`；
+  - 代理描述改为「本地代理（AI 中继 / 语言 / 原生控制）」。
+- **卸载器**
+  - `uninstall.bat` 控制台标题：`... - 卸载`；
+  - `uninstall.ps1` 横幅与卸载文案同步，不再写「卸载 AI 参数化模型」。
+- **开机快捷方式**
+  - 新名称 `Snapmaker Orca WebView Sidebar Proxy.lnk`；
+  - 描述 `Snapmaker Orca WebView sidebar local proxy`；
+  - 安装时清理旧 `Parametric Model Maker Proxy.lnk`，卸载时新旧都删。
+- **日志 / 源码头部**
+  - `local-proxy.mjs`：`Snapmaker Orca WebView proxy listening...`；
+  - `dev-proxy.mjs`：`Snapmaker Orca WebView dev proxy...`；
+  - `plugin.js` / `NativeHost.cs` 头部改为项目定义；
+  - 插件 App 标签不再用旧名 `Model Lab` 作 title。
+- **其他用户可见文案**
+  - 项目 JSON 错误提示改为「不是有效的 AI 参数化模型项目文件」；
+  - OpenRouter `X-Title` 改为 `Snapmaker Orca WebView Sidebar`；
+  - Worker / embed-test 页头同步。
+- 版本 1.0.3；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 186 项）
+- `npm run build` ✓
+- `csc` 编译 `NativeHost.cs` ✓
+- 测试断言：安装 / 卸载 bat 标题、install.ps1 / uninstall.ps1 横幅、
+  新快捷方式名、旧快捷方式清理、插件头部项目定义
 
 ### v1.0.2 已完成
 
@@ -128,8 +164,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 ## 验证
 
 - `npm run typecheck` ✓
-- `npm test` ✓：24 个测试文件 / **185 项**
-- `npm run build` ✓（dist 已含 v1.0.2）
+- `npm test` ✓：24 个测试文件 / **186 项**
+- `npm run build` ✓（dist 已含 v1.0.3）
 - `csc` 编译 `NativeHost.cs` ✓
 - 测试断言：
   - 10 标签顺序：Space → Lab → 论坛 → 混元 → AI → 自定义 1~5
@@ -165,6 +201,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.3（2026-12-06）**：安装 / 卸载 / 快捷方式 / 日志 / 源码头部统一到
+  「Snapmaker Orca WebView 侧栏集成插件」项目定义。
 - **v1.0.2（2026-12-06）**：WebView 顶部下移 2px（64→66）；标签文字行高 1.4，
   修复中文底部被裁切。
 - **v1.0.1（2026-12-06）**：界面语言跟随 Orca；中文偏好中文，其他语言英文；

@@ -49,7 +49,8 @@ $OldMarker = '<script src="/web/model-lab/plugin.js"></script>'
 
 Write-Host ''
 Write-Host '======================================================' -ForegroundColor Cyan
-Write-Host '  AI 参数化模型 - Snapmaker Orca 插件安装' -ForegroundColor Cyan
+Write-Host '  Snapmaker Orca WebView 侧栏集成插件 - 安装' -ForegroundColor Cyan
+Write-Host '  5 个固定标签 + 5 个自定义标签 · 原生 WebView2' -ForegroundColor DarkGray
 Write-Host '======================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -105,11 +106,11 @@ if ($wasRunning) {
   Write-Host '  Snapmaker Orca 正在运行，安装完成后会自动重启。' -ForegroundColor Yellow
 }
 
-Write-Host '[3/6] 配置本地 AI 代理与原生 WebView2 容器...' -ForegroundColor White
+Write-Host '[3/6] 配置本地代理与原生 WebView2 容器...' -ForegroundColor White
 $nodePath = Resolve-NodePath
 $proxyPath = Install-LocalProxy -ProxySource $ProxySrc -NodePath $nodePath
 Write-Host "  Node：$nodePath" -ForegroundColor DarkGray
-Write-Host '  代理：http://127.0.0.1:17329/proxy（已加入开机启动）' -ForegroundColor Green
+Write-Host '  本地代理：http://127.0.0.1:17329（AI 中继 / 语言 / 原生控制，已加入开机启动）' -ForegroundColor Green
 
 # 原生 WebView2 容器：所有标签都用它做第一方持久登录；编译失败时插件显示错误卡
 $NativeSrcDir = Join-Path $PSScriptRoot 'native'
@@ -137,7 +138,7 @@ if ((Test-Path $NativeCore) -and (Test-Path $NativeLoader) -and (Test-Path $Nati
   }
 }
 if ($nativeOk) {
-  Write-Host '  原生 WebView2：已安装（外部站点登录可持久保存）' -ForegroundColor Green
+  Write-Host '  原生 WebView2：已安装（所有标签共用，登录可持久保存）' -ForegroundColor Green
 } else {
   Write-Host '  原生 WebView2：编译失败，点击插件标签将显示错误提示' -ForegroundColor Yellow
 }

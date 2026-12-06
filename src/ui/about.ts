@@ -14,7 +14,7 @@ export function openAboutPanel(): void {
       el('img', 'about-icon', []),
       el('div', '', [
         el('h3', '', ['AI 参数化模型']),
-        el('div', 'about-sub', ['Parametric Model Maker for Snapmaker Orca']),
+        el('div', 'about-sub', ['Parametric OpenSCAD workbench for Snapmaker Orca']),
       ]),
     ]),
     el('div', 'about-grid', [

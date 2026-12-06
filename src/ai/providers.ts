@@ -245,7 +245,7 @@ async function callOpenAICompatible(
   };
   if (cfg.provider === 'openrouter') {
     headers['HTTP-Referer'] = location.origin;
-    headers['X-Title'] = 'Model Lab Web';
+    headers['X-Title'] = 'Snapmaker Orca WebView Sidebar';
   }
 
   const data = await postJson<{

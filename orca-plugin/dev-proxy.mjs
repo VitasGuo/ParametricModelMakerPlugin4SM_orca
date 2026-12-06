@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Model Lab Orca dev proxy: http://127.0.0.1:${PORT}/web/flutter_web/home?locale=zh-CN&dark_model=1`);
+  console.log(`Snapmaker Orca WebView dev proxy: http://127.0.0.1:${PORT}/web/flutter_web/home?locale=zh-CN&dark_model=1`);
   console.log(`Upstream: ${UPSTREAM}`);
 });
 

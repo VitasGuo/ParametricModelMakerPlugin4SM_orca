@@ -1,9 +1,9 @@
 ﻿/**
- * Local AI relay for Snapmaker Orca.
+ * Local relay for the Snapmaker Orca WebView sidebar plugin.
  *
- * Browser CORS blocks SenseNova/GLM/OpenAI preflights. This tiny Node server
- * exposes POST /proxy on 127.0.0.1:17329 and forwards {url, headers, body}
- * to an allowlisted host, adding CORS headers for the Orca page.
+ * - POST /proxy: forwards AI requests to an allowlisted host and adds CORS headers.
+ * - GET /orca/locale: reads Orca's language preference for the bilingual UI.
+ * - /native/*: controls the native WebView2 helper (open / hide / seed / status).
  *
  * The API key is supplied by the browser on every request; this server does not
  * store it.
@@ -60,7 +60,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method === 'GET' && req.url === '/health') {
-    json(res, 200, { ok: true, service: 'model-lab-proxy' });
+    json(res, 200, { ok: true, service: 'snapmaker-orca-webview-proxy' });
     return;
   }
   if (req.method === 'GET' && req.url === '/orca/locale') {
@@ -263,7 +263,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Model Lab proxy listening on http://${HOST}:${PORT}/proxy`);
+  console.log(`Snapmaker Orca WebView proxy listening on http://${HOST}:${PORT}/proxy`);
 });
 
 /** 校验 App 自身 URL（仅本机 Orca 静态服务上的 model-lab index）。 */

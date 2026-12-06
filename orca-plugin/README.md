@@ -1,6 +1,6 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
-版本：v1.0.2
+版本：v1.0.3
 
 把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
 Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在

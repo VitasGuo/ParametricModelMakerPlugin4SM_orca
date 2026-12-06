@@ -52,7 +52,9 @@ $Marker = '<script src="/web/flutter_web/model-lab/plugin.js"></script>'
 $OldMarker = '<script src="/web/model-lab/plugin.js"></script>'
 
 Write-Host ''
-Write-Host '正在从 Snapmaker Orca 卸载「AI 参数化模型」...' -ForegroundColor White
+Write-Host '======================================================' -ForegroundColor Cyan
+Write-Host '  Snapmaker Orca WebView 侧栏集成插件 - 卸载' -ForegroundColor Cyan
+Write-Host '======================================================' -ForegroundColor Cyan
 Write-Host "Orca：$OrcaPath" -ForegroundColor DarkGray
 
 $wasRunning = @(Get-Process snapmaker-orca -ErrorAction SilentlyContinue).Count -gt 0
@@ -94,7 +96,7 @@ foreach ($d in @($Dest, $OldDest)) {
 }
 
 Stop-LocalProxy
-Write-Host '本地 AI 代理已停止，开机启动项已移除。' -ForegroundColor Green
+Write-Host '本地代理已停止，开机启动项已移除。' -ForegroundColor Green
 
 Write-Host '卸载完成。' -ForegroundColor Green
 if ($wasRunning) {

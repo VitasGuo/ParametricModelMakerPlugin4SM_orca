@@ -73,7 +73,7 @@ export async function readProjectFile(file: File): Promise<ProjectState> {
   const text = await file.text();
   const parsed = JSON.parse(text) as ProjectState;
   if (!parsed || typeof parsed.source !== 'string') {
-    throw new Error('不是有效的 Model Lab 项目文件');
+    throw new Error('不是有效的 AI 参数化模型项目文件');
   }
   return {
     id: parsed.id || `import-${Date.now()}`,

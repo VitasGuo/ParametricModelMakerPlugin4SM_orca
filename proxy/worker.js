@@ -1,5 +1,5 @@
 /**
- * Model Lab Web 可选 AI 代理（Cloudflare Worker）。
+ * AI 参数化模型可选 AI 代理（Cloudflare Worker）。
  *
  * 只解决浏览器 CORS：请求体里的 API Key 由用户浏览器提供，Worker 不保存 Key。
  * 部署后把 Worker URL 填到网页「设置 → API 代理地址」即可。

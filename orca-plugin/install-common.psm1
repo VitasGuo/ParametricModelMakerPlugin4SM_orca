@@ -1,4 +1,4 @@
-﻿# Shared helpers for Model Lab Orca install/uninstall scripts.
+﻿# Shared helpers for the Snapmaker Orca WebView sidebar plugin install/uninstall scripts.
 
 function Set-ConsoleUtf8 {
     try {
@@ -106,6 +106,7 @@ function Install-LocalProxy {
         [Parameter(Mandatory)][string]$ProxySource,
         [Parameter(Mandatory)][string]$NodePath
     )
+    # 沿用旧数据目录名，保留已登录 profile、项目与配置
     $proxyDir = "$env:LOCALAPPDATA\ParametricModelMaker4SM_orca"
     New-Item -ItemType Directory -Force -Path $proxyDir | Out-Null
     $proxyPath = Join-Path $proxyDir 'local-proxy.mjs'
@@ -119,13 +120,16 @@ WshShell.Run """$NodePath"" ""$proxyPath""", 0, False
     [System.IO.File]::WriteAllText($vbsPath, $vbs, [System.Text.Encoding]::Unicode)
 
     $startup = [Environment]::GetFolderPath('Startup')
-    $shortcutPath = Join-Path $startup 'Parametric Model Maker Proxy.lnk'
+    # 兼容旧版快捷方式：安装时清掉旧名字
+    $oldShortcut = Join-Path $startup 'Parametric Model Maker Proxy.lnk'
+    if (Test-Path $oldShortcut) { Remove-Item $oldShortcut -Force }
+    $shortcutPath = Join-Path $startup 'Snapmaker Orca WebView Sidebar Proxy.lnk'
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($shortcutPath)
     $shortcut.TargetPath = 'wscript.exe'
     $shortcut.Arguments = "`"$vbsPath`""
     $shortcut.WorkingDirectory = $proxyDir
-    $shortcut.Description = 'Parametric Model Maker local AI proxy'
+    $shortcut.Description = 'Snapmaker Orca WebView sidebar local proxy'
     $shortcut.Save()
 
     $listening = Get-NetTCPConnection -LocalPort 17329 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -186,8 +190,10 @@ function Stop-LocalProxy {
         }
     }
     $startup = [Environment]::GetFolderPath('Startup')
-    $shortcutPath = Join-Path $startup 'Parametric Model Maker Proxy.lnk'
-    if (Test-Path $shortcutPath) { Remove-Item $shortcutPath -Force }
+    foreach ($name in @('Snapmaker Orca WebView Sidebar Proxy.lnk', 'Parametric Model Maker Proxy.lnk')) {
+        $shortcutPath = Join-Path $startup $name
+        if (Test-Path $shortcutPath) { Remove-Item $shortcutPath -Force }
+    }
     $proxyDir = "$env:LOCALAPPDATA\ParametricModelMaker4SM_orca"
     if (Test-Path $proxyDir) { Remove-Item $proxyDir -Recurse -Force }
 }

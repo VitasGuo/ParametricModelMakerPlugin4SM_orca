@@ -1,6 +1,6 @@
 {
   "name": "snapmaker-orca-webview-sidebar-plugin",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Snapmaker Orca WebView sidebar plugin: native WebView2 tabs for Snapmaker Space/Lab/Forum, Tencent Hunyuan 3D, AI parametric modeling, plus five user-defined tabs.",
   "private": true,
   "type": "module",

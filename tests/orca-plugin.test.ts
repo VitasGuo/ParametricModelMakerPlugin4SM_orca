@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.2 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
+describe('Orca 插件资源（v1.0.3 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -72,6 +72,26 @@ describe('Orca 插件资源（v1.0.2 纯原生 WebView2，5 固定 + 5 自定义
     expect(i18n).toContain("if (query) return /^zh/i.test(query) ? 'zh' : 'en';");
   });
 
+  it('安装 / 卸载文案与项目定义同步', () => {
+    const install = readPluginFile('install.ps1');
+    const uninstall = readPluginFile('uninstall.ps1');
+    const common = readPluginFile('install-common.psm1');
+    const plugin = readPluginFile('plugin.js');
+
+    expect(readPluginFile('install.bat')).toContain('Snapmaker Orca WebView 侧栏集成插件 - 安装');
+    expect(readPluginFile('uninstall.bat')).toContain('Snapmaker Orca WebView 侧栏集成插件 - 卸载');
+    expect(install).toContain('Snapmaker Orca WebView 侧栏集成插件 - 安装');
+    expect(install).not.toContain('AI 参数化模型 - Snapmaker Orca 插件安装');
+    expect(uninstall).toContain('Snapmaker Orca WebView 侧栏集成插件 - 卸载');
+    expect(uninstall).not.toContain('卸载「AI 参数化模型」');
+    expect(common).toContain('Snapmaker Orca WebView Sidebar Proxy.lnk');
+    expect(common).toContain('Snapmaker Orca WebView sidebar local proxy');
+    // 旧快捷方式仍要清理
+    expect(common).toContain('Parametric Model Maker Proxy.lnk');
+    expect(plugin).toContain('Snapmaker Orca WebView 侧栏集成插件 — 左侧标签脚本');
+    expect(plugin).not.toContain('Model Lab —');
+  });
+
   it('所有标签只走原生 WebView2，失败时显示错误卡而不是回退 iframe', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).toContain("requestProxy('/native/open'");
@@ -127,6 +147,7 @@ describe('Orca 插件资源（v1.0.2 纯原生 WebView2，5 固定 + 5 自定义
     expect(proxy).toContain("payload.target === 'custom'");
     expect(proxy).toContain('ensureNativeHost');
     expect(proxy).toContain('respondWhenNativeReady');
+    expect(proxy).toContain('Snapmaker Orca WebView proxy listening');
   });
 
   it('原生 WebView2 helper 具备双 controller、seed 与下载转发', () => {
