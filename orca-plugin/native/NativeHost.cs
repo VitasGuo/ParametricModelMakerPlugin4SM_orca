@@ -30,6 +30,21 @@ class ModelLabNativeHost
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
 
+    // GetGUIThreadInfo 用：判断键盘焦点是否还在插件自己的 WebView2 里。
+    [StructLayout(LayoutKind.Sequential)]
+    struct GUITHREADINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hwndActive;
+        public IntPtr hwndFocus;
+        public IntPtr hwndCapture;
+        public IntPtr hwndMenuOwner;
+        public IntPtr hwndMoveSize;
+        public IntPtr hwndCaret;
+        public RECT rcCaret;
+    }
+
     [DllImport("user32.dll")]
     static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")]
@@ -38,6 +53,16 @@ class ModelLabNativeHost
     static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    static extern IntPtr GetFocus();
+    [DllImport("user32.dll")]
+    static extern IntPtr SetFocus(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
     [DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")]
@@ -93,6 +118,11 @@ class ModelLabNativeHost
     static string appSeedScriptId;
     static long lastSeq;
     static string lastError = "";
+    // 显示网页后先给 WebView2 焦点；用户点击 Orca 自己的标签/侧栏时焦点会移走。
+    static DateTime lastShowUtc = DateTime.MinValue;
+    static int orcaFocusTicks;
+    // SetFocus 失败时不启用原生焦点收起，避免一显示就误隐藏。
+    static bool focusAcquired;
 
     [STAThread]
     static void Main(string[] args)
@@ -192,6 +222,7 @@ class ModelLabNativeHost
 
     static void AttachEvents(CoreWebView2Controller controller, string tag)
     {
+        controller.GotFocus += delegate { focusAcquired = true; };
         var core = controller.CoreWebView2;
         core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
@@ -269,6 +300,7 @@ class ModelLabNativeHost
             {
                 ApplyBounds();
                 BringActiveToFront();
+                CheckOrcaFocus();
             }
         }
         WriteStatus();
@@ -404,13 +436,80 @@ class ModelLabNativeHost
     {
         activeTarget = target;
         visible = true;
+        orcaFocusTicks = 0;
+        lastShowUtc = DateTime.UtcNow;
+        focusAcquired = false;
         ApplyBounds();
         if (appChild != IntPtr.Zero) ShowWindow(appChild, target == "app" ? SW_SHOW : SW_HIDE);
         if (extChild != IntPtr.Zero) ShowWindow(extChild, target == "external" ? SW_SHOW : SW_HIDE);
         try { if (appController != null) appController.IsVisible = target == "app"; } catch { }
         try { if (extController != null) extController.IsVisible = target == "external"; } catch { }
         BringActiveToFront();
+        FocusActive(target);
         Log("show " + target + " appChild=" + appChild + " extChild=" + extChild);
+    }
+
+    /** 让 WebView2 接管键盘焦点，用户之后点 Orca 标签时焦点会移回 Orca UI。 */
+    static void FocusActive(string target)
+    {
+        IntPtr child = target == "app" ? appChild : extChild;
+        if (child == IntPtr.Zero) return;
+        CoreWebView2Controller controller = target == "app" ? appController : extController;
+        try
+        {
+            if (controller != null) controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
+        }
+        catch { }
+        try { SetFocus(child); } catch { }
+        focusAcquired = FocusInside(child, GetFocus());
+        Log("focus " + target + " acquired=" + focusAcquired);
+    }
+
+    /**
+     * 只有“插件网页占据焦点”时才保持显示。
+     * Orca 是 Flutter canvas，内部切标签不一定改 URL，也不一定派发 DOM pointerdown；
+     * 但用户点击 Orca 顶部/左侧标签时键盘焦点一定回到 Orca UI，这里据此收起。
+     * 连续两拍（约 600ms）确认，避免切换插件标签时误收起。
+     */
+    static void CheckOrcaFocus()
+    {
+        if (!visible) { orcaFocusTicks = 0; return; }
+        if ((DateTime.UtcNow - lastShowUtc).TotalMilliseconds < 900) { orcaFocusTicks = 0; return; }
+        if (GetForegroundWindow() != orcaHwnd) { orcaFocusTicks = 0; return; }
+
+        IntPtr activeChild = activeTarget == "app" ? appChild : extChild;
+        if (FocusInside(activeChild, GetForegroundFocus()) || FocusInside(activeChild, GetFocus()))
+        {
+            focusAcquired = true;
+            orcaFocusTicks = 0;
+            return;
+        }
+        // SetFocus 没成功时不要自动收起，退回插件侧 pointerdown / focus / keydown 兜底。
+        if (!focusAcquired) { orcaFocusTicks = 0; return; }
+        orcaFocusTicks++;
+        if (orcaFocusTicks < 2) return;
+        orcaFocusTicks = 0;
+        Log("hide: orca ui focused");
+        HideAll();
+    }
+
+    static bool FocusInside(IntPtr root, IntPtr focus)
+    {
+        if (root == IntPtr.Zero || focus == IntPtr.Zero) return false;
+        return focus == root || IsChild(root, focus);
+    }
+
+    static IntPtr GetForegroundFocus()
+    {
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return IntPtr.Zero;
+        uint pid;
+        uint tid = GetWindowThreadProcessId(fg, out pid);
+        if (tid == 0) return IntPtr.Zero;
+        GUITHREADINFO info = new GUITHREADINFO();
+        info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (!GetGUIThreadInfo(tid, ref info)) return IntPtr.Zero;
+        return info.hwndFocus;
     }
 
     static void HideAll()

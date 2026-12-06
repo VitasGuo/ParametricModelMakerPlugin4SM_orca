@@ -1,6 +1,6 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
-版本：v1.0.7
+版本：v1.0.8
 
 把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
 Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
@@ -54,13 +54,22 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
 ## 只在主页显示
 
 Orca 的「主页 / 设备 / 准备 / 预览 / 项目」共用同一个 Flutter 页面，插件 overlay
-如果不加判断会在所有页面都显示。插件通过路由路径判断当前页面：
+如果不加判断会在所有页面都显示。Orca 内部切页时不一定更新 URL，也不一定向 DOM
+派发 pointerdown，所以插件用三层信号判断用户已经离开当前网页：
 
-- `/home`、`/` 或 `/web/flutter_web` → 显示标签；
-- `/device_control`、`/prepare_print`、`/index`、`/desktop` → 隐藏标签；
-- 监听 `popstate` / `hashchange`，并包装 `history.pushState` / `replaceState`；
-  另有 500ms 轮询兜底；
-- 离开主页时同时收起错误卡 / 自定义配置框 / 原生 WebView2 窗口，避免盖住设备页。
+1. **路由**：`/home`、`/` 或 `/web/flutter_web` → 显示标签；
+   `/device_control`、`/prepare_print`、`/index`、`/desktop` → 隐藏标签；
+   监听 `popstate` / `hashchange`，包装 `history.pushState` / `replaceState`，
+   另有 500ms 轮询兜底。
+2. **页面事件**：点击标签之外的区域（`pointerdown`）、Orca 页面重新获得焦点
+   （`focus`）、在 Orca 页面按键（`keydown`）时收起原生窗口。点击插件自身标签 /
+   底栏 / 错误卡后 1.2s 内不触发，避免切换标签时误收起。
+3. **原生焦点**：helper 显示网页时让 WebView2 接管键盘焦点；之后每 300ms 检查，
+   若 Orca 在前台而焦点已回到 Orca UI（顶部标签、左侧栏、菜单等），连续两拍后
+   `HideAll`。显示后 900ms 为宽限期，防止打开瞬间误收起。
+
+三条路径都会收起错误卡 / 自定义配置框 / 原生 WebView2 窗口，避免盖住设备页。
+helper 自行收起后，插件会轮询 `/native/status`，把标签高亮和底栏状态同步清掉。
 
 ## 安装
 
@@ -118,6 +127,9 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
   宽度 = 客户区宽度 - 侧栏；App 高度铺满到底部，外部页面再减去 24 CSS px 底栏。
   所有尺寸按 DPI 缩放。
 - **切标签**：只 `IsVisible` / `ShowWindow`，不导航；App 当前项目 / 对话不会重载。
+- **跟随 Orca 切页**：显示网页时 `SetFocus` 把键盘焦点交给活动 WebView2；每 300ms
+  检查前台窗口与焦点，若用户点了 Orca 顶部 / 左侧标签（焦点回到 Orca UI），连续
+  两拍后自动 `HideAll`。这样不依赖 Flutter 是否改 URL 或派发 DOM 事件。
 - 同一个外部 controller 在切换不同外部站点时会导航：登录 profile 保留，但该站点页面
   内状态会重置。
 - `DownloadStarting`：保存到系统「下载」目录（`ResultFilePath` + `Handled=true`）。

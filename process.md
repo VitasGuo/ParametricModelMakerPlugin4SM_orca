@@ -7,7 +7,34 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.7（统一底栏）
+## 当前版本：v1.0.8（跟随 Orca 标签收起）
+
+### v1.0.8 已完成
+
+用户反馈：打开 Space 后切到 Orca 的「准备 / 预览」页，原生 WebView 仍盖在 Orca 上。
+根因是 Orca 是 Flutter canvas，内部切页不一定改 URL，也不一定派发 DOM pointerdown，
+插件缺少「当前 Orca 在哪个页面」的可靠信号。
+
+1. **NativeHost.cs 增加原生焦点感知**
+   - 显示网页时 `SetFocus` 让活动 WebView2 接管键盘焦点；
+   - Tick 每 300ms 检查：Orca 在前台且焦点不在活动 WebView2 内，连续两拍（约 600ms）
+     后自动 `HideAll`；
+   - 显示后 900ms 宽限期，避免打开瞬间误收起；切换插件标签时新的 `/native/open`
+     会刷新宽限期。
+2. **plugin.js 增加兜底**
+   - `window focus`：Orca 页面重新获得焦点时收起；点击插件自身 UI 后 1.2s 内不触发；
+   - `keydown`：Orca 页面收到键盘操作（如 Ctrl+1/2/3 切页）时收起；
+   - 轮询 `/native/status`：helper 自行收起后同步清掉标签高亮 / 底栏；
+   - 保留 URL 路由轮询与 pointerdown。
+3. 版本 1.0.8；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `csc` 编译 `NativeHost.cs` ✓
+- `npm run typecheck` ✓
+- `npm test` ✓
+- `npm run build` ✓
+- 测试断言：`CheckOrcaFocus` / `GetForegroundWindow` / `GetGUIThreadInfo` / `SetFocus`，
+  以及 `focus` / `keydown` 兜底
 
 ### v1.0.7 已完成
 
@@ -288,6 +315,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.8（2026-12-06）**：原生焦点感知 + focus / keydown 兜底，切到 Orca
+  设备 / 准备 / 预览 / 项目页时自动收起 WebView。
 - **v1.0.7（2026-12-06）**：AI 工作台底栏与插件底栏统一为「WebView 侧栏集成插件」，
   英文 `WebView Sidebar Plugin`。
 - **v1.0.6（2026-12-06）**：WebView 顶部 66→68；插件标签只在 Orca 主页显示，
