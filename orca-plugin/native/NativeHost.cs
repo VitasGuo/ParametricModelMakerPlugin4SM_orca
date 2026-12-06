@@ -1,17 +1,18 @@
 /**
  * Model Lab 原生 WebView2 宿主。
  *
- * 由 install.ps1 用 .NET Framework csc 编译，local-proxy.mjs 按需启动。
- * 用 CreateCoreWebView2ControllerAsync(Orca 主窗口句柄) 把独立的 WebView2
- * 直接嵌入 Orca 内容区：外部站点因此是「第一方」上下文，Cookie / localStorage
- * 存在独立持久 profile 中，刷新 Orca 或重启 helper 都不会丢登录。
+ * 一个进程内两个 WebView2 controller，均嵌入 Orca 内容区：
+ * - app：AI 参数化模型（本地 /web/flutter_web/model-lab/index.html，持久 profile）
+ * - external：Snapmaker Lab / 腾讯混元 3D 等外部站点（独立持久 profile）
+ * 切换标签只 show/hide，不导航，避免 App 重新加载丢当前项目/对话。
  *
- * 与代理的约定（都在 %LOCALAPPDATA%\ParametricModelMaker4SM_orca）：
- * - native-command.json：{ seq, action: "open"|"hide"|"close", url? }
- * - native-status.json：{ pid, ready, visible, url, error? }
+ * 控制协议（%LOCALAPPDATA%\ParametricModelMaker4SM_orca）：
+ * - native-command.json：{ seq, action: "open"|"hide"|"close", target: "app"|"external", url? }
+ * - native-status.json：{ pid, ready, visible, target, url, error, ts }
+ * - native-seed.json（可选）：首次加载 App 前注入的 localStorage { key: value }
  *
- * 不能使用 WinForms Form 重父化：.NET 会把 Form 挂到线程 parking window，
- * 必须直接拿 Orca HWND 创建 WebView2 controller（见 traps #54）。
+ * 设计要点见 traps #54：不要用 WinForms Form 重父化；直接拿 Orca HWND 创建
+ * CoreWebView2Controller；在 WinForms 消息循环里初始化以保证 UI 线程。
  */
 using System;
 using System.Collections.Generic;
@@ -58,34 +59,50 @@ class ModelLabNativeHost
     const uint SWP_SHOWWINDOW = 0x0040;
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
+    const double TopChromeCss = 66.0;
+    const double SidebarCss = 262.0;
 
     static IntPtr orcaHwnd;
-    static IntPtr webviewChild;
-    static CoreWebView2Controller controller;
+    static CoreWebView2Controller appController;
+    static CoreWebView2Controller extController;
+    static IntPtr appChild;
+    static IntPtr extChild;
     static Timer timer;
     static readonly JavaScriptSerializer json = new JavaScriptSerializer();
-    static readonly string appDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ParametricModelMaker4SM_orca");
+    static readonly string appDir = Environment.GetEnvironmentVariable("MODEL_LAB_NATIVE_DIR")
+        ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ParametricModelMaker4SM_orca");
     static readonly string commandPath = Path.Combine(appDir, "native-command.json");
     static readonly string statusPath = Path.Combine(appDir, "native-status.json");
-    static readonly string profileDir = Path.Combine(appDir, "native-webview2");
+    static readonly string seedPath = Path.Combine(appDir, "native-seed.json");
+    static readonly string seedAppliedFlag = Path.Combine(appDir, "native-seed-applied.txt");
+    static readonly string appProfile = Path.Combine(appDir, "native-webview2-app");
+    static readonly string extProfile = Path.Combine(appDir, "native-webview2");
     static readonly string logPath = Path.Combine(Path.GetTempPath(), "model-lab-native.log");
 
     static bool ready;
     static bool visible;
-    static string currentUrl = "";
-    static string lastError = "";
+    static string activeTarget = "";
+    static string appUrl = "";
+    static string extUrl = "";
+    static bool appLoaded;
+    static bool extLoaded;
+    static string appSeedScriptId;
     static long lastSeq;
-    static string initialUrl = "";
+    static string lastError = "";
 
     [STAThread]
     static void Main(string[] args)
     {
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
-        if (args.Length > 0) initialUrl = args[0];
-        Log("start pid=" + Process.GetCurrentProcess().Id + " initial=" + initialUrl);
+        Log("start pid=" + Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(appDir);
+        // 已应用过种子的旧 seed 文件不再需要，避免明文配置长期残留
+        if (File.Exists(seedPath) && File.Exists(seedAppliedFlag))
+        {
+            try { File.Delete(seedPath); } catch { }
+        }
         WriteStatus();
 
         orcaHwnd = FindOrcaWindow();
@@ -112,7 +129,7 @@ class ModelLabNativeHost
         pump.Location = new Point(-4000, -4000);
         pump.Size = new Size(1, 1);
         pump.Opacity = 0;
-        pump.Load += delegate { InitWebView(); };
+        pump.Load += delegate { InitWebViews(); };
         Application.Run(pump);
     }
 
@@ -131,22 +148,24 @@ class ModelLabNativeHost
         return fallback;
     }
 
-    static async void InitWebView()
+    static async void InitWebViews()
     {
         try
         {
-            Directory.CreateDirectory(profileDir);
-            Log("creating env");
-            var env = await CoreWebView2Environment.CreateAsync(null, profileDir);
-            Log("creating controller");
-            controller = await env.CreateCoreWebView2ControllerAsync(orcaHwnd);
-            controller.IsVisible = false;
-            FindWebViewChild();
-            ready = true;
-            lastError = "";
-            Log("controller ready");
+            Directory.CreateDirectory(appProfile);
+            Directory.CreateDirectory(extProfile);
+            var known = GetChildHandles();
+            Log("creating app controller");
+            appController = await CreateController(appProfile, "app");
+            appChild = FindNewChild(known);
+            if (appChild != IntPtr.Zero) known.Add(appChild);
+            Log("creating external controller");
+            extController = await CreateController(extProfile, "external");
+            extChild = FindNewChild(known);
+            ready = appController != null && extController != null;
+            lastError = ready ? "" : "WebView2 controller creation failed";
+            Log("controllers ready appChild=" + appChild + " extChild=" + extChild);
             WriteStatus();
-            if (!string.IsNullOrEmpty(initialUrl)) OpenUrl(initialUrl);
         }
         catch (Exception ex)
         {
@@ -155,6 +174,70 @@ class ModelLabNativeHost
             Log("webview error: " + ex);
             WriteStatus();
             Application.Exit();
+        }
+    }
+
+    static async System.Threading.Tasks.Task<CoreWebView2Controller> CreateController(string profile, string tag)
+    {
+        var env = await CoreWebView2Environment.CreateAsync(null, profile);
+        var controller = await env.CreateCoreWebView2ControllerAsync(orcaHwnd);
+        controller.IsVisible = false;
+        controller.Bounds = CalcBounds();
+        AttachEvents(controller, tag);
+        Log("controller " + tag + " created");
+        return controller;
+    }
+
+    static void AttachEvents(CoreWebView2Controller controller, string tag)
+    {
+        var core = controller.CoreWebView2;
+        core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            OpenInSystemBrowser(e.Uri);
+        };
+        core.DownloadStarting += delegate(object sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            try
+            {
+                e.ResultFilePath = UniqueDownloadPath(e.ResultFilePath);
+                e.Handled = true;
+                Log("download " + e.ResultFilePath);
+            }
+            catch (Exception ex)
+            {
+                Log("download error: " + ex.Message);
+            }
+        };
+    }
+
+    static string UniqueDownloadPath(string suggested)
+    {
+        string name = string.IsNullOrEmpty(suggested) ? "model-lab-download" : Path.GetFileName(suggested);
+        if (string.IsNullOrEmpty(name)) name = "model-lab-download";
+        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, name);
+        if (!File.Exists(path)) return path;
+        string stem = Path.GetFileNameWithoutExtension(name);
+        string ext = Path.GetExtension(name);
+        for (int i = 1; i < 1000; i++)
+        {
+            path = Path.Combine(dir, stem + " (" + i + ")" + ext);
+            if (!File.Exists(path)) return path;
+        }
+        return Path.Combine(dir, Guid.NewGuid().ToString("N") + ext);
+    }
+
+    static void OpenInSystemBrowser(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log("open browser error: " + ex.Message);
         }
     }
 
@@ -168,11 +251,22 @@ class ModelLabNativeHost
         if (ready)
         {
             ProcessCommand();
+            if (appChild == IntPtr.Zero || extChild == IntPtr.Zero)
+            {
+                var known = new HashSet<IntPtr>();
+                if (appChild != IntPtr.Zero) known.Add(appChild);
+                if (extChild != IntPtr.Zero) known.Add(extChild);
+                IntPtr found = FindNewChild(known);
+                if (found != IntPtr.Zero)
+                {
+                    if (appChild == IntPtr.Zero) appChild = found;
+                    else if (extChild == IntPtr.Zero) extChild = found;
+                }
+            }
             if (visible && !IsIconic(orcaHwnd))
             {
                 ApplyBounds();
-                if (webviewChild == IntPtr.Zero) FindWebViewChild();
-                BringToFront();
+                BringActiveToFront();
             }
         }
         WriteStatus();
@@ -198,16 +292,18 @@ class ModelLabNativeHost
         lastSeq = seq;
 
         string action = Convert.ToString(cmd.ContainsKey("action") ? cmd["action"] : "");
+        string target = Convert.ToString(cmd.ContainsKey("target") ? cmd["target"] : "external");
         string url = Convert.ToString(cmd.ContainsKey("url") ? cmd["url"] : "");
-        Log("command " + action + " " + url);
+        Log("command " + action + " target=" + target + " url=" + url);
 
         if (action == "open")
         {
-            if (!string.IsNullOrEmpty(url)) OpenUrl(url);
+            if (target == "app") OpenApp(url);
+            else OpenExternal(url);
         }
         else if (action == "hide")
         {
-            Hide();
+            HideAll();
         }
         else if (action == "close")
         {
@@ -215,41 +311,120 @@ class ModelLabNativeHost
         }
     }
 
-    static void OpenUrl(string url)
+    static async void OpenApp(string url)
     {
+        if (appController == null || string.IsNullOrEmpty(url)) return;
+        if (!appLoaded)
+        {
+            appLoaded = true;
+            appUrl = url;
+            await ApplySeedBeforeAppLoad();
+            appController.CoreWebView2.Navigate(url);
+            Log("navigate app " + url);
+        }
+        else if (!string.Equals(appUrl, url, StringComparison.OrdinalIgnoreCase))
+        {
+            appUrl = url;
+            appController.CoreWebView2.Navigate(url);
+            Log("navigate app " + url);
+        }
+        ShowTarget("app");
+    }
+
+    static void OpenExternal(string url)
+    {
+        if (extController == null || string.IsNullOrEmpty(url)) return;
+        if (!extLoaded)
+        {
+            extLoaded = true;
+            extUrl = url;
+            extController.CoreWebView2.Navigate(url);
+            Log("navigate external " + url);
+        }
+        else if (!string.Equals(extUrl, url, StringComparison.OrdinalIgnoreCase))
+        {
+            extUrl = url;
+            extController.CoreWebView2.Navigate(url);
+            Log("navigate external " + url);
+        }
+        ShowTarget("external");
+    }
+
+    static async System.Threading.Tasks.Task ApplySeedBeforeAppLoad()
+    {
+        if (!File.Exists(seedPath) || File.Exists(seedAppliedFlag)) return;
         try
         {
-            if (controller == null) return;
-            if (!string.Equals(currentUrl, url, StringComparison.OrdinalIgnoreCase))
+            string text = File.ReadAllText(seedPath);
+            var seed = json.Deserialize<Dictionary<string, object>>(text);
+            if (seed == null || seed.Count == 0) return;
+            var data = new Dictionary<string, string>();
+            foreach (var pair in seed)
             {
-                controller.CoreWebView2.Navigate(url);
-                currentUrl = url;
+                if (pair.Value != null) data[pair.Key] = Convert.ToString(pair.Value);
             }
-            visible = true;
-            controller.IsVisible = true;
-            if (webviewChild != IntPtr.Zero) ShowWindow(webviewChild, SW_SHOW);
-            ApplyBounds();
-            BringToFront();
-            Log("open " + url);
+            if (data.Count == 0) return;
+            string script = "(function(){try{var s=" + json.Serialize(data) +
+                ";for(var k in s){localStorage.setItem(k,s[k]);}}catch(e){}})();";
+            var core = appController.CoreWebView2;
+            var navHandler = default(EventHandler<CoreWebView2NavigationCompletedEventArgs>);
+            navHandler = delegate(object sender, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                core.NavigationCompleted -= navHandler;
+                if (!e.IsSuccess) return;
+                try
+                {
+                    if (!string.IsNullOrEmpty(appSeedScriptId))
+                        core.RemoveScriptToExecuteOnDocumentCreated(appSeedScriptId);
+                }
+                catch { }
+                appSeedScriptId = null;
+                try
+                {
+                    File.WriteAllText(seedAppliedFlag, DateTime.Now.ToString("s"));
+                    File.Delete(seedPath);
+                }
+                catch { }
+                Log("app seed applied");
+            };
+            core.NavigationCompleted += navHandler;
+            appSeedScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+            Log("app seed prepared keys=" + data.Count);
         }
         catch (Exception ex)
         {
-            lastError = ex.Message;
-            Log("open error: " + ex);
+            lastError = "Seed: " + ex.Message;
+            Log("seed error: " + ex);
         }
     }
 
-    static void Hide()
+    static void ShowTarget(string target)
+    {
+        activeTarget = target;
+        visible = true;
+        ApplyBounds();
+        if (appChild != IntPtr.Zero) ShowWindow(appChild, target == "app" ? SW_SHOW : SW_HIDE);
+        if (extChild != IntPtr.Zero) ShowWindow(extChild, target == "external" ? SW_SHOW : SW_HIDE);
+        try { if (appController != null) appController.IsVisible = target == "app"; } catch { }
+        try { if (extController != null) extController.IsVisible = target == "external"; } catch { }
+        BringActiveToFront();
+        Log("show " + target + " appChild=" + appChild + " extChild=" + extChild);
+    }
+
+    static void HideAll()
     {
         visible = false;
-        try { if (controller != null) controller.IsVisible = false; } catch { }
-        if (webviewChild != IntPtr.Zero) ShowWindow(webviewChild, SW_HIDE);
-        Log("hide");
+        try { if (appController != null) appController.IsVisible = false; } catch { }
+        try { if (extController != null) extController.IsVisible = false; } catch { }
+        if (appChild != IntPtr.Zero) ShowWindow(appChild, SW_HIDE);
+        if (extChild != IntPtr.Zero) ShowWindow(extChild, SW_HIDE);
+        Log("hide all");
     }
 
     static void Shutdown()
     {
-        try { if (controller != null) controller.Close(); } catch { }
+        try { if (appController != null) appController.Close(); } catch { }
+        try { if (extController != null) extController.Close(); } catch { }
         try { timer.Stop(); } catch { }
         WriteStatus();
         Application.Exit();
@@ -260,10 +435,8 @@ class ModelLabNativeHost
         RECT r;
         GetClientRect(orcaHwnd, out r);
         uint dpi = GetDpiForWindow(orcaHwnd);
-        // Orca 2.4.2 顶部工具栏约 66 CSS px（截图量测：客户区内 83px @ DPI 120）。
-        // 原生 WebView2 从工具栏下沿开始，保留 Orca 的文件/准备/预览等控件。
-        int top = (int)Math.Round(66.0 * dpi / 96.0);
-        int sidebar = (int)Math.Round(262.0 * dpi / 96.0);
+        int top = (int)Math.Round(TopChromeCss * dpi / 96.0);
+        int sidebar = (int)Math.Round(SidebarCss * dpi / 96.0);
         int w = Math.Max(200, r.Right - sidebar);
         int h = Math.Max(200, r.Bottom - top);
         return new Rectangle(sidebar, top, w, h);
@@ -271,13 +444,14 @@ class ModelLabNativeHost
 
     static void ApplyBounds()
     {
-        if (controller == null) return;
-        try { controller.Bounds = CalcBounds(); }
-        catch (Exception ex) { lastError = "Bounds: " + ex.Message; }
+        var b = CalcBounds();
+        try { if (appController != null) appController.Bounds = b; } catch (Exception ex) { lastError = "app bounds: " + ex.Message; }
+        try { if (extController != null) extController.Bounds = b; } catch (Exception ex) { lastError = "external bounds: " + ex.Message; }
     }
 
-    static void FindWebViewChild()
+    static HashSet<IntPtr> GetChildHandles()
     {
+        var set = new HashSet<IntPtr>();
         uint self = (uint)Process.GetCurrentProcess().Id;
         EnumChildWindows(orcaHwnd, delegate(IntPtr hWnd, IntPtr lParam)
         {
@@ -287,21 +461,28 @@ class ModelLabNativeHost
             {
                 var sb = new StringBuilder(256);
                 GetClassName(hWnd, sb, sb.Capacity);
-                string cls = sb.ToString();
-                if (cls.IndexOf("Chrome_WidgetWin", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    webviewChild = hWnd;
-                    Log("child=" + hWnd + " class=" + cls);
-                }
+                if (sb.ToString().IndexOf("Chrome_WidgetWin", StringComparison.OrdinalIgnoreCase) >= 0)
+                    set.Add(hWnd);
             }
             return true;
         }, IntPtr.Zero);
+        return set;
     }
 
-    static void BringToFront()
+    static IntPtr FindNewChild(HashSet<IntPtr> known)
     {
-        if (webviewChild == IntPtr.Zero) return;
-        SetWindowPos(webviewChild, IntPtr.Zero, 0, 0, 0, 0,
+        foreach (IntPtr handle in GetChildHandles())
+        {
+            if (!known.Contains(handle)) return handle;
+        }
+        return IntPtr.Zero;
+    }
+
+    static void BringActiveToFront()
+    {
+        IntPtr child = activeTarget == "app" ? appChild : extChild;
+        if (child == IntPtr.Zero) return;
+        SetWindowPos(child, IntPtr.Zero, 0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
@@ -313,8 +494,10 @@ class ModelLabNativeHost
             status["pid"] = Process.GetCurrentProcess().Id;
             status["ready"] = ready;
             status["visible"] = visible;
-            status["url"] = currentUrl;
+            status["target"] = activeTarget;
+            status["url"] = activeTarget == "app" ? appUrl : extUrl;
             status["error"] = lastError;
+            status["seedApplied"] = File.Exists(seedAppliedFlag);
             status["ts"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
             File.WriteAllText(statusPath, json.Serialize(status));
         }

@@ -248,23 +248,31 @@
     active = entry;
 
     if (entry.config.local) {
+      // App 优先走原生 WebView2（独立持久 profile，切 tab 不重载）；
+      // helper 不可用时回退同源 iframe + 同源 SW。
+      if (entry.loaded && entry.nativeActive) {
+        if (!tryNativeOpen('app', appEntryUrl())) {
+          entry.nativeActive = false;
+          loadAppIframe(entry);
+        }
+        return;
+      }
       if (entry.loaded) return;
+      seedNativeAppOnce();
+      if (tryNativeOpen('app', appEntryUrl())) {
+        entry.nativeActive = true;
+        entry.loaded = true;
+        return;
+      }
+      entry.nativeActive = false;
       entry.loaded = true;
-      var appUrl = new URL(entry.config.url, window.location.href);
-      if (pageLocale) appUrl.searchParams.set('locale', pageLocale);
-      var target = appUrl.href;
-      var ready = appSwReady || registerAppServiceWorker();
-      ready.then(function (ok) {
-        // SW 注册失败时退回 credentialless：能加载，但 localStorage 不持久
-        if (!ok) entry.iframe.setAttribute('credentialless', '');
-        entry.iframe.src = target;
-      });
+      loadAppIframe(entry);
       return;
     }
 
     // 外部站点优先走原生 WebView2（独立持久 profile，登录可跨刷新）；
     // 代理/helper 不可用时回退 credentialless iframe。
-    if (tryNativeOpen(entry.config.url)) {
+    if (tryNativeOpen('external', entry.config.url)) {
       entry.nativeActive = true;
       entry.loaded = true;
       setExternalNote(entry, true);
@@ -318,12 +326,62 @@
     }
   }
 
-  function tryNativeOpen(url) {
-    return postProxy('/native/open', { url: url });
+  function tryNativeOpen(target, url) {
+    return postProxy('/native/open', { target: target, url: url });
   }
 
   function nativeHide() {
     postProxy('/native/hide', {});
+  }
+
+  // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
+  // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
+  var appBuildTag = '0.8.0-beta.12';
+
+  function appEntryUrl() {
+    var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);
+    if (pageLocale) url.searchParams.set('locale', pageLocale);
+    url.searchParams.set('v', appBuildTag);
+    return url.href;
+  }
+
+  /** 把旧 iframe/页面里的配置、项目、历史迁移到原生 App profile（helper 只应用一次）。 */
+  var nativeSeedSent = false;
+  var NATIVE_SEEDED_KEY = 'model-lab-native:app-seeded';
+  function seedNativeAppOnce() {
+    if (nativeSeedSent) return;
+    nativeSeedSent = true;
+    try {
+      if (localStorage.getItem(NATIVE_SEEDED_KEY)) return;
+      var data = {};
+      var count = 0;
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!key || key.indexOf('model-lab-web:') !== 0) continue;
+        if (key === 'model-lab-web:logs' || key.indexOf(':corrupt-backup') !== -1) continue;
+        data[key] = localStorage.getItem(key);
+        count++;
+      }
+      if (count > 0) {
+        if (postProxy('/native/seed', { data: data })) {
+          localStorage.setItem(NATIVE_SEEDED_KEY, '1');
+        }
+      } else {
+        localStorage.setItem(NATIVE_SEEDED_KEY, '1');
+      }
+    } catch (e) {
+      // localStorage 异常时仍继续打开原生 App
+    }
+  }
+
+  function loadAppIframe(entry) {
+    var target = appEntryUrl();
+    var ready = appSwReady || registerAppServiceWorker();
+    ready.then(function (ok) {
+      // SW 注册失败时退回 credentialless：能加载，但 localStorage 不持久
+      if (!ok) entry.iframe.setAttribute('credentialless', '');
+      entry.iframe.src = target;
+    });
   }
 
   /**

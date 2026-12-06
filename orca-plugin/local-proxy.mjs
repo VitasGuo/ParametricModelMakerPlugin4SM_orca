@@ -37,13 +37,14 @@ const OPEN_HOSTS = new Set([
 ]);
 
 /** 原生 WebView2 helper（安装脚本编译）与指令/状态文件。 */
-const APP_DIR = path.join(
-  process.env.LOCALAPPDATA || process.env.USERPROFILE || '.',
-  'ParametricModelMaker4SM_orca'
-);
-const NATIVE_EXE = path.join(APP_DIR, 'ModelLabNative.exe');
+const APP_DIR =
+  process.env.MODEL_LAB_NATIVE_DIR ||
+  path.join(process.env.LOCALAPPDATA || process.env.USERPROFILE || '.', 'ParametricModelMaker4SM_orca');
+const NATIVE_EXE =
+  process.env.MODEL_LAB_NATIVE_EXE || path.join(APP_DIR, 'ModelLabNative.exe');
 const NATIVE_COMMAND = path.join(APP_DIR, 'native-command.json');
 const NATIVE_STATUS = path.join(APP_DIR, 'native-status.json');
+const NATIVE_SEED = path.join(APP_DIR, 'native-seed.json');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -66,6 +67,30 @@ const server = http.createServer((req, res) => {
     json(res, 200, readNativeStatus() || { ready: false });
     return;
   }
+  if (req.method === 'POST' && req.url === '/native/seed') {
+    readBody(req, res, 8 * 1024 * 1024, (text) => {
+      let payload;
+      try {
+        payload = JSON.parse(text || '{}');
+      } catch {
+        json(res, 400, { error: 'Invalid JSON' });
+        return;
+      }
+      const data = payload && payload.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        json(res, 400, { error: 'Expected {data: object}' });
+        return;
+      }
+      try {
+        fs.mkdirSync(APP_DIR, { recursive: true });
+        fs.writeFileSync(NATIVE_SEED, JSON.stringify(data), 'utf8');
+        json(res, 200, { ok: true });
+      } catch (error) {
+        json(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      }
+    });
+    return;
+  }
   if (req.method === 'POST' && req.url === '/native/open') {
     readSmallBody(req, res, (text) => {
       let payload;
@@ -76,7 +101,8 @@ const server = http.createServer((req, res) => {
         return;
       }
       const raw = payload && typeof payload.url === 'string' ? payload.url : '';
-      const target = validateOpenUrl(raw);
+      const targetName = payload && payload.target === 'app' ? 'app' : 'external';
+      const target = targetName === 'app' ? validateAppUrl(raw) : validateOpenUrl(raw);
       if (!target) {
         json(res, 403, { error: `URL not allowed: ${raw}` });
         return;
@@ -85,7 +111,7 @@ const server = http.createServer((req, res) => {
         json(res, 503, { error: 'Native WebView2 helper unavailable' });
         return;
       }
-      writeNativeCommand('open', target.href);
+      writeNativeCommand('open', target.href, targetName);
       // 首次启动 helper 需要 1~2 秒初始化 WebView2；等 ready 再回 200，
       // 超时则让插件回退 credentialless iframe。
       respondWhenNativeReady(res, Date.now() + 4500);
@@ -225,6 +251,22 @@ server.listen(PORT, HOST, () => {
   console.log(`Model Lab proxy listening on http://${HOST}:${PORT}/proxy`);
 });
 
+/** 校验 App 自身 URL（仅本机 Orca 静态服务上的 model-lab index）。 */
+function validateAppUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
+  if (target.hostname !== '127.0.0.1' && target.hostname !== 'localhost') return null;
+  if (target.pathname !== '/web/flutter_web/model-lab/index.html') return null;
+  if (target.username || target.password) return null;
+  return target;
+}
+
 /** 校验外部站点 URL（https + 白名单 + 默认端口）。 */
 function validateOpenUrl(raw) {
   if (typeof raw !== 'string' || !raw) return null;
@@ -317,11 +359,11 @@ function respondWhenNativeReady(res, deadline) {
 let nativeSeq = 0;
 
 /** 写指令文件（seq 递增，helper 每 300ms 轮询）。 */
-function writeNativeCommand(action, url) {
+function writeNativeCommand(action, url, target) {
   try {
     fs.mkdirSync(APP_DIR, { recursive: true });
     const seq = Date.now() * 1000 + (nativeSeq++ % 1000);
-    const payload = JSON.stringify({ seq, action, url: url || '' });
+    const payload = JSON.stringify({ seq, action, url: url || '', target: target || 'external' });
     const tmp = `${NATIVE_COMMAND}.tmp`;
     fs.writeFileSync(tmp, payload, 'utf8');
     try {
@@ -339,14 +381,14 @@ function writeNativeCommand(action, url) {
   }
 }
 
-/** 读取 /open 的小请求体（16KB 上限）。 */
-function readSmallBody(req, res, done) {
+/** 读取请求体（带大小上限）。 */
+function readBody(req, res, limit, done) {
   const chunks = [];
   let size = 0;
   let tooLarge = false;
   req.on('data', (chunk) => {
     size += chunk.length;
-    if (size > 16_384) {
+    if (size > limit) {
       tooLarge = true;
       return;
     }
@@ -359,6 +401,11 @@ function readSmallBody(req, res, done) {
     }
     done(Buffer.concat(chunks).toString('utf8'));
   });
+}
+
+/** 读取 /open 的小请求体（16KB 上限）。 */
+function readSmallBody(req, res, done) {
+  readBody(req, res, 16_384, done);
 }
 
 function json(res, status, value) {

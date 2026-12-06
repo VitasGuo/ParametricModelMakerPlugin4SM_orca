@@ -5,7 +5,46 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.8.0-beta.11（原生 WebView2 顶栏留白）
+## 当前版本：v0.8.0-beta.12（三个标签统一到原生 WebView2）
+
+### v0.8.0-beta.12 已完成
+
+用户提出「AI 参数化模型也挪到 WebView2，这样都转移到 WebView2 基座」。落地为
+**同一 helper 进程内两个 controller**：
+
+- `NativeHost.cs`：
+  - `appController`：本地 `/web/flutter_web/model-lab/index.html`，
+    profile `native-webview2-app`
+  - `extController`：Snapmaker Lab / 混元，profile `native-webview2`（沿用 beta.10 登录）
+  - 切换标签只 show/hide，不导航；App 当前项目/对话不会因切 tab 重载
+  - 顶部 66 CSS 偏移保留 Orca 工具栏（beta.11）
+  - `DownloadStarting` 自动保存导出文件到系统「下载」目录；
+    `NewWindowRequested` 用系统浏览器打开
+- 数据迁移：
+  - 插件收集旧页面 `model-lab-web:*`（config/projects/history/lang，不含 logs/corrupt）
+    发给 `POST /native/seed`
+  - helper 首次加载 App 前用 `AddScriptToExecuteOnDocumentCreatedAsync` 注入
+    localStorage，首次导航成功后删除脚本与 seed 文件，写 `native-seed-applied.txt`
+  - 插件用 `model-lab-native:app-seeded` 防止重复发送
+  - App URL 增加每次页面加载变化的 `v=` build tag，避免 WebView2 缓存旧 index
+- 代理：`/native/open` 支持 `target: app|external`；App URL 只允许本机
+  `/web/flutter_web/model-lab/index.html`；新增 `/native/seed`（8MB）
+- 插件：App 标签优先 `tryNativeOpen('app', appEntryUrl())`，失败回退同源 iframe + SW；
+  外部标签保持 `target: external`
+
+**验证**
+- 同一 helper 成功创建两个 controller（appChild / extChild），App 与 Lab 各自 profile
+- 用种子写入测试 config：原生 App 正常加载，配置徽章不再显示「未配置模型」，
+  3D 预览显示模型（OpenSCAD worker 正常）
+- 切换 app → external → app：日志无二次 `navigate app`，页面不重载；
+  hide 后 visible=false；close 后 helper 退出
+- 截图确认原生 App 从 Orca 工具栏下沿开始、左侧标签可见、顶栏不再被覆盖
+- `node --check` plugin/local-proxy、helper csc 编译通过；
+  `npm run typecheck` ✓、25 个测试文件 / **187 项** ✓、`npm run build` ✓
+  （dist 已含 beta.12，版本先于构建更新；插件 build tag 与 package.json 同步有静态断言）
+
+**已知边界**：CJK 字体 IndexedDB 不迁移（需在原生 App 重新上传）；旧 iframe 与原生
+profile 不双向同步；文件选择器沿用 WebView2 默认行为，未做专门回归。
 
 ### v0.8.0-beta.11 已完成
 
@@ -1232,6 +1271,13 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.12（2026-12-06）
+- 三个标签统一到原生 WebView2：同一 helper 内 App / 外部两个 controller + 独立
+  持久 profile；切 tab 只 show/hide，不重载（traps #55）
+- 首次迁移旧 `model-lab-web:*` 到 App profile；导出走 WebView2 下载；新窗口走系统浏览器
+- 新增 `/native/seed`、app URL 校验、build tag 防缓存
+- 详见顶部 v0.8.0-beta.12 小节
 
 #### v0.8.0-beta.11（2026-12-06）
 - 原生 WebView2 从 Orca 顶部工具栏下沿（66 CSS px）开始，高度减去该偏移，

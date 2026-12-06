@@ -48,17 +48,30 @@ describe('Orca 插件资源（beta.9 存储与性能修复）', () => {
     expect(native).toContain('CreateCoreWebView2ControllerAsync');
     expect(native).toContain('native-command.json');
     expect(native).toContain('native-status.json');
+    expect(native).toContain('native-seed.json');
+    expect(native).toContain('appController');
+    expect(native).toContain('extController');
+    expect(native).toContain('DownloadStarting');
 
     const proxy = readPluginFile('local-proxy.mjs');
     expect(proxy).toContain("req.url === '/native/open'");
     expect(proxy).toContain("req.url === '/native/hide'");
+    expect(proxy).toContain("req.url === '/native/seed'");
+    expect(proxy).toContain('validateAppUrl');
     expect(proxy).toContain('ensureNativeHost');
     expect(proxy).toContain('respondWhenNativeReady');
 
     const plugin = readPluginFile('plugin.js');
-    expect(plugin).toContain("postProxy('/native/open'");
-    expect(plugin).toContain("postProxy('/native/hide'");
+    expect(plugin).toContain("tryNativeOpen('app'");
+    expect(plugin).toContain("tryNativeOpen('external'");
+    expect(plugin).toContain('seedNativeAppOnce');
+    expect(plugin).toContain("postProxy('/native/seed'");
     expect(plugin).toContain('entry.nativeActive');
+    // build tag 必须与 package.json 版本同步，否则升级后原生 App 可能继续用旧缓存
+    const pkg = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ) as { version: string };
+    expect(plugin).toContain(`var appBuildTag = '${pkg.version}'`);
 
     const install = readPluginFile('install.ps1');
     expect(install).toContain('ModelLabNative.exe');

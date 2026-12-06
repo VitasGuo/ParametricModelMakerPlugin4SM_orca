@@ -5,6 +5,34 @@
 
 ---
 
+## #55 App 也迁原生 WebView2：单 controller 导航会重载丢状态；种子注入/下载/缓存 ✅ 已修
+
+**现象/风险**
+把「AI 参数化模型」也放进原生 WebView2 时，若和外部站点共用一个 controller：
+- 切 App ↔ 外部标签需要 Navigate，App 整页重载；Store 不会自动持久化当前源码/对话，
+  未保存内容丢失。
+- App 旧 iframe 的 localStorage（API Key/项目/历史）在新 profile 里不存在。
+- 直接 `AddScriptToExecuteOnDocumentCreatedAsync(...).Result` 在 UI 线程可能死锁。
+- 原生 App 的导出/新窗口/缓存需要额外处理。
+
+**解决方案**
+- `NativeHost.cs` 同一 helper 内 **两个 controller**：`appController`（profile
+  `native-webview2-app`）与 `extController`（profile `native-webview2`）；
+  切标签只 `IsVisible`/`ShowWindow`，不 Navigate。App 当前状态完整保留。
+- 种子迁移：插件收集 `model-lab-web:*` → `POST /native/seed` →
+  helper 在首次 App 导航前 `await AddScriptToExecuteOnDocumentCreatedAsync`
+  写入 localStorage；首次 `NavigationCompleted` 成功后
+  `RemoveScriptToExecuteOnDocumentCreated`（同步方法，不是 Async），删除 seed、
+  写 `native-seed-applied.txt`；插件用 `model-lab-native:app-seeded` 防重复发送。
+- App URL 只允许本机 `/web/flutter_web/model-lab/index.html`；每次页面加载加
+  `v=<build tag>` 防 WebView2 缓存旧 index；旧 hash 资源被删时不会白屏。
+- 两个 controller 都监听 `DownloadStarting`（`ResultFilePath` + `Handled=true`，
+  自动存到 Downloads）与 `NewWindowRequested`（系统浏览器打开）。
+- 已知边界：CJK 字体 IndexedDB 不迁移；旧 iframe 与原生 profile 不双向同步；
+  WebView2 默认文件选择器未专项回归。
+
+---
+
 ## #54 原生 WebView2 嵌入 Orca：WinForms 重父化失败、UI 线程报错、被 Flutter 盖住 ✅ 已修
 
 **现象**
