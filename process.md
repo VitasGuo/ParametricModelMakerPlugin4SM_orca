@@ -7,7 +7,32 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.5（一级安装入口 + bat CRLF 修复）
+## 当前版本：v1.0.6（主页路由限制 + 顶栏 68）
+
+### v1.0.6 已完成
+
+1. **WebView 顶部再下移 2px**
+   - `NativeHost.cs` 的 `TopChromeCss` 从 66.0 调到 68.0；
+   - 底栏 `FooterCss = 24.0` 保持不变。
+2. **插件标签只在 Orca 主页显示**
+   - 根因：Orca 的「主页 / 设备 / 准备 / 预览 / 项目」共用同一个 Flutter 页面，
+     固定定位的 overlay 会在所有页面出现；
+   - 从 `main.dart.js` 确认路由：`/home`、`/device_control`、`/prepare_print`、
+     `/index`、`/desktop`；
+   - 新增 `isHomeRoute()`：`/home`、`/`、`/web/flutter_web` 视为主页；
+   - `updateRouteVisibility()`：离开主页时隐藏标签容器，并收起错误卡、自定义配置框、
+     原生 WebView2 窗口；回主页后标签重新出现；
+   - `installRouteWatcher()`：监听 `popstate` / `hashchange`，包装
+     `history.pushState` / `replaceState`，并加 500ms 轮询兜底。
+3. 版本 1.0.6；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 186 项）
+- `npm run build` ✓
+- `csc` 编译 `NativeHost.cs` ✓
+- 测试断言：`TopChromeCss = 68.0`、`isHomeRoute`、`installRouteWatcher`、
+  `updateRouteVisibility`、主页隐藏逻辑
 
 ### v1.0.5 已完成
 
@@ -199,14 +224,15 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 - `npm run typecheck` ✓
 - `npm test` ✓：24 个测试文件 / **186 项**
-- `npm run build` ✓（dist 已含 v1.0.5）
+- `npm run build` ✓（dist 已含 v1.0.6）
 - `csc` 编译 `NativeHost.cs` ✓
 - 测试断言：
   - 10 标签顺序：Space → Lab → 论坛 → 混元 → AI → 自定义 1~5
   - 源码不包含 `makerworld` / `MakerWorld` / `MakerLab`
   - 自定义标签数量 5、配置键、`target: custom`、`validateCustomUrl`
   - 统一底栏 DOM / 作者 / GPL-2.0 / GitHub URL
-  - `TopChromeCss = 66.0`、`FooterCss = 24.0`、`CalcBounds(bool reserveFooter)`
+  - `TopChromeCss = 68.0`、`FooterCss = 24.0`、`CalcBounds(bool reserveFooter)`
+  - 主页路由限制：`isHomeRoute` / `updateRouteVisibility` / `installRouteWatcher`
   - 标签 `font:400 13px/1.4` 与 `.ml-label{line-height:1.4}`
   - 语言跟随 `/orca/locale`、`isChineseLocale`、`applyLocale`；
     `detectLang` 非 zh → en
@@ -235,6 +261,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.6（2026-12-06）**：WebView 顶部 66→68；插件标签只在 Orca 主页显示，
+  设备 / 准备 / 预览 / 项目页自动隐藏。
 - **v1.0.5（2026-12-06）**：根目录新增 `install.bat` / `uninstall.bat`；
   四个 bat 改为 CRLF + ASCII 标题，修复 `nul` / `ker` 报错；新增 `.gitattributes`。
 - **v1.0.4（2026-12-06）**：Snapmaker Space 随语言切换站点（中文 cn / 其他语言 global en），

@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.5 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
+describe('Orca 插件资源（v1.0.6 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -58,6 +58,12 @@ describe('Orca 插件资源（v1.0.5 纯原生 WebView2，5 固定 + 5 自定义
     expect(plugin).toContain('GPL-2.0');
     expect(plugin).toContain('https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin');
     expect(plugin).toContain('footerEl.classList.toggle');
+    // 只在 Orca 主页显示标签；设备 / 准备 / 预览 / 项目页隐藏
+    expect(plugin).toContain('function isHomeRoute()');
+    expect(plugin).toContain('installRouteWatcher');
+    expect(plugin).toContain('updateRouteVisibility');
+    expect(plugin).toContain("container.style.display = home ? '' : 'none'");
+    expect(plugin).toContain('设备 / 准备 / 预览 / 项目页隐藏');
     // 预留槽位与标签高度不变；行高 1.4 避免中文字形底部被 overflow:hidden 裁切
     expect(plugin).toContain('reservedSlots: 3');
     expect(plugin).toContain('tabHeight: 47');
@@ -177,8 +183,8 @@ describe('Orca 插件资源（v1.0.5 纯原生 WebView2，5 固定 + 5 自定义
     expect(native).toContain('appController');
     expect(native).toContain('extController');
     expect(native).toContain('DownloadStarting');
-    // 顶栏对齐 66 CSS px；外部 controller 底部让出 24 CSS px 统一底栏
-    expect(native).toContain('const double TopChromeCss = 66.0');
+    // 顶栏对齐 68 CSS px；外部 controller 底部让出 24 CSS px 统一底栏
+    expect(native).toContain('const double TopChromeCss = 68.0');
     expect(native).toContain('const double FooterCss = 24.0');
     expect(native).toContain('CalcBounds(bool reserveFooter)');
 

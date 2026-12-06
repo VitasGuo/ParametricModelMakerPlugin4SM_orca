@@ -1,6 +1,6 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
-版本：v1.0.5
+版本：v1.0.6
 
 把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
 Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
@@ -50,6 +50,17 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
 
 语言检测在插件创建 UI 之前完成，避免先渲染中文再闪成英文。Orca 更改语言后重启 /
 刷新 Orca 即生效。
+
+## 只在主页显示
+
+Orca 的「主页 / 设备 / 准备 / 预览 / 项目」共用同一个 Flutter 页面，插件 overlay
+如果不加判断会在所有页面都显示。插件通过路由路径判断当前页面：
+
+- `/home`、`/` 或 `/web/flutter_web` → 显示标签；
+- `/device_control`、`/prepare_print`、`/index`、`/desktop` → 隐藏标签；
+- 监听 `popstate` / `hashchange`，并包装 `history.pushState` / `replaceState`；
+  另有 500ms 轮询兜底；
+- 离开主页时同时收起错误卡 / 自定义配置框 / 原生 WebView2 窗口，避免盖住设备页。
 
 ## 安装
 
@@ -103,7 +114,7 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
 - WebView2 子窗口类名是 `Chrome_WidgetWin_0`；helper 按进程 ID 在 Orca 子窗口中查找，
   并用 `SetWindowPos(HWND_TOP, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)` 置顶，
   否则会被 Flutter 内容盖住。
-- **定位**：左侧让出 262 CSS px 侧栏；顶部从 66 CSS px（与 Orca 工具栏下沿对齐）开始；
+- **定位**：左侧让出 262 CSS px 侧栏；顶部从 68 CSS px（与 Orca 工具栏下沿对齐）开始；
   宽度 = 客户区宽度 - 侧栏；App 高度铺满到底部，外部页面再减去 24 CSS px 底栏。
   所有尺寸按 DPI 缩放。
 - **切标签**：只 `IsVisible` / `ShowWindow`，不导航；App 当前项目 / 对话不会重载。

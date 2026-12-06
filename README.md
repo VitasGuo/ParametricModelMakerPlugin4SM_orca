@@ -6,7 +6,7 @@
 嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
 「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
-**版本 / Version**: v1.0.5<br>
+**版本 / Version**: v1.0.6<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
@@ -28,6 +28,8 @@
 
 - 点击标签打开对应页面；再次点击当前标签收起原生窗口，回到 Orca 自己的页面。
 - 点击 Orca 原生标签或左下其它区域也会收起原生窗口。
+- **只在 Orca 主页显示**：切到「设备 / 准备 / 预览 / 项目」等页面时，插件标签和原生窗口
+  自动隐藏；回到主页后重新出现，不会遮挡设备控制页。
 - 自定义标签：未配置时点击弹出配置框；已配置时点击直接打开，标签右侧铅笔按钮可
   重新配置 / 清除。支持 http / https 网址，不允许带用户名 / 密码。
 - 固定标签只集成 Snapmaker 官方站点、腾讯混元 3D 与本项目内置的 AI 工作台；
@@ -157,7 +159,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 ```
 
 - **定位**：helper 直接以 Orca 主窗口 HWND 创建 WebView2 controller；左侧让出
-  262 CSS px 侧栏，顶部从 66 CSS px（与 Orca 工具栏下沿对齐）开始。
+  262 CSS px 侧栏，顶部从 68 CSS px（与 Orca 工具栏下沿对齐）开始。
   App 页铺满到底部；外部页面底部让出 24 CSS px，用于插件统一底栏。
 - **标签位置**：原生标签底部 359 px + 预留 3 × 47 px = 500 px 起，每个标签 47 px；
   窗口较矮时标签容器可滚动。

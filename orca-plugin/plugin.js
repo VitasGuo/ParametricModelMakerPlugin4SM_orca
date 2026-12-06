@@ -152,6 +152,8 @@
   var customDialog = null;
   var booting = false;
   var bootObserver = null;
+  var routeHome = null;
+  var routeWatcherInstalled = false;
   var CUSTOM_TABS_KEY = 'model-lab-orca:custom-tabs';
   var customTabs = loadCustomTabs();
 
@@ -221,6 +223,7 @@
         unregisterLegacyServiceWorkers();
         // 页面刷新后先收起可能残留的原生 WebView2 窗口，等用户点标签再显示
         nativeHide();
+        installRouteWatcher();
       } finally {
         booting = false;
       }
@@ -439,6 +442,54 @@
     );
   }
 
+  /** 只在 Orca 主页显示插件标签；设备 / 准备 / 预览 / 项目页隐藏。 */
+  function isHomeRoute() {
+    var hash = window.location.hash.replace(/^#!?/, '').split('?')[0];
+    var path = window.location.pathname.replace(/\/+$/, '');
+    var route = (hash || path).toLowerCase();
+    return (
+      route === '' ||
+      route === '/' ||
+      /\/home$/.test(route) ||
+      /\/web\/flutter_web$/.test(route)
+    );
+  }
+
+  function updateRouteVisibility() {
+    var home = isHomeRoute();
+    if (home === routeHome) return;
+    routeHome = home;
+    if (container) container.style.display = home ? '' : 'none';
+    if (home) return;
+    // 离开主页：收起错误卡 / 配置框 / 原生窗口，避免盖住设备页
+    hideError();
+    closeCustomDialog();
+    if (active) setActive(null);
+    nativeHide();
+    if (footerEl) footerEl.classList.remove('visible');
+  }
+
+  function installRouteWatcher() {
+    if (routeWatcherInstalled) return;
+    routeWatcherInstalled = true;
+    updateRouteVisibility();
+    window.addEventListener('popstate', updateRouteVisibility);
+    window.addEventListener('hashchange', updateRouteVisibility);
+    var originalPush = history.pushState;
+    var originalReplace = history.replaceState;
+    history.pushState = function () {
+      var result = originalPush.apply(this, arguments);
+      window.setTimeout(updateRouteVisibility, 0);
+      return result;
+    };
+    history.replaceState = function () {
+      var result = originalReplace.apply(this, arguments);
+      window.setTimeout(updateRouteVisibility, 0);
+      return result;
+    };
+    window.setInterval(updateRouteVisibility, 500);
+  }
+
   /** 按当前界面语言选择标签入口：中文用 cn 站，其他语言用 global / en 站。 */
   function resolveTabUrl(config) {
     if (config.urlEn && english) return config.urlEn;
@@ -527,7 +578,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.5';
+  var appBuildTag = '1.0.6';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);
