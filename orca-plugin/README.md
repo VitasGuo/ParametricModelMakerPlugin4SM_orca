@@ -1,6 +1,6 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
-版本：v1.0.3
+版本：v1.0.5
 
 把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
 Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
@@ -14,7 +14,7 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
 
 | # | 标签 | 地址 |
 |---|---|---|
-| 1 | Snapmaker Space | `https://space.snapmaker.com/` |
+| 1 | Snapmaker Space | 中文：`https://space.snapmaker.cn/`<br>其他语言：`https://space.snapmaker.com/en` |
 | 2 | Snapmaker Lab | `https://space.snapmaker.cn/lab` |
 | 3 | Snapmaker 论坛 / Snapmaker Forum | `https://forum.snapmaker.com/` |
 | 4 | 腾讯混元 3D / Tencent Hunyuan 3D | `https://3d.hunyuan.tencent.com/studio/creation/model/high` |
@@ -43,13 +43,17 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
    `"language": "zh_CN"`（兼容 `Orca.conf`，可用 `ORCA_CONF` 覆盖路径）；
 3. 语言以 `zh` 开头 → 中文；**其他任何语言一律英文**；
 4. 如果代理 / 配置文件不可用，退回页面 URL 的 `locale` 参数与 `navigator.language`；
-5. 检测结果同时作为 `locale` 参数传给 AI 工作台，工作台默认也跟随 Orca；
+5. Snapmaker Space 入口也按语言选择：中文 → `space.snapmaker.cn`，
+   其他语言 → `space.snapmaker.com/en`；
+6. 检测结果同时作为 `locale` 参数传给 AI 工作台，工作台默认也跟随 Orca；
    用户仍可用工作台右上角的 EN / 中文手动切换（手动选择优先）。
 
 语言检测在插件创建 UI 之前完成，避免先渲染中文再闪成英文。Orca 更改语言后重启 /
 刷新 Orca 即生效。
 
 ## 安装
+
+在仓库根目录双击 `install.bat`（或本目录的 `orca-plugin\install.bat`），脚本依次执行：
 
 1. 如缺少 `dist/`，自动 `npm install` + `npm run build`；否则直接使用仓库内置 `dist/`。
 2. 自动查找 Orca：运行中进程 → 卸载注册表 → 常见安装路径 → 手动输入。
@@ -61,7 +65,8 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
    `<script src="/web/flutter_web/model-lab/plugin.js"></script>`。
 6. 校验（包括确认旧的 `model-lab-sw.js` 已删除）并重启 Orca。
 
-卸载时恢复 `index.html` 备份、删除插件资源、停止代理、移除开机启动项。
+卸载时双击仓库根目录的 `uninstall.bat`（或本目录的 `orca-plugin\uninstall.bat`）：
+恢复 `index.html` 备份、删除插件资源、停止代理、移除开机启动项。
 
 ## 为什么完全不用 iframe / Service Worker
 

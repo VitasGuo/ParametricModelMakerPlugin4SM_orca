@@ -6,7 +6,7 @@
 嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
 「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
-**版本 / Version**: v1.0.3<br>
+**版本 / Version**: v1.0.5<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
@@ -19,7 +19,7 @@
 
 | # | 标签 | 页面 | 说明 |
 |---|---|---|---|
-| 1 | **Snapmaker Space** | `https://space.snapmaker.com/` | Snapmaker Space 社区入口 |
+| 1 | **Snapmaker Space** | 中文：`https://space.snapmaker.cn/`<br>其他语言：`https://space.snapmaker.com/en` | Snapmaker Space 社区入口，随 Orca 语言切换 |
 | 2 | **Snapmaker Lab** | `https://space.snapmaker.cn/lab` | Snapmaker 官方 Lab；登录跨 Orca 刷新 / 重启保留 |
 | 3 | **Snapmaker 论坛**<br>Snapmaker Forum | `https://forum.snapmaker.com/` | Snapmaker 官方社区；第一方上下文，登录持久 |
 | 4 | **腾讯混元 3D**<br>Tencent Hunyuan 3D | `https://3d.hunyuan.tencent.com/studio/creation/model/high` | 腾讯混元文 / 图生 3D 工作台 |
@@ -54,7 +54,8 @@
   切标签只 show / hide。
 - **中英双语跟随 Orca**：插件读取 Orca 软件偏好里的 language——中文显示中文，
   其他任何语言一律显示英文；标签、自定义配置框、错误卡、底栏全部覆盖。
-  AI 工作台默认也跟随 Orca，并保留右上角中 / EN 手动切换。
+  Snapmaker Space 入口也随语言切换（中文 `space.snapmaker.cn`、其他语言
+  `space.snapmaker.com/en`）。AI 工作台默认也跟随 Orca，并保留右上角中 / EN 手动切换。
 - **统一底栏**：外部 / 自定义页面底部显示与 AI 工作台同款的状态栏：
   「WebView 侧栏集成插件 v… · 开发者 VitasGuo · GPL-2.0 · GitHub」；
   ext controller 底部让出 24 CSS px，底栏不会被网页遮挡，GitHub 可直接点击。
@@ -85,7 +86,8 @@
 ### 步骤
 
 1. 下载或克隆本仓库。
-2. 双击 **`orca-plugin\install.bat`**，在 UAC 提示中允许提权。
+2. 双击仓库根目录的 **`install.bat`**，在 UAC 提示中允许提权。
+   （`orca-plugin\install.bat` 也保留，作用相同。）
 3. 安装器会：
    - 自动查找 Snapmaker Orca（运行中进程 → 卸载注册表 → 常见路径 → 手动输入）；
    - 使用仓库内置的 `dist/`（缺失时才 `npm install` + `npm run build`）；
@@ -104,12 +106,12 @@
 
 ### 卸载
 
-双击 **`orca-plugin\uninstall.bat`**：恢复 `index.html` 备份、删除插件资源、停止本地
+双击仓库根目录的 **`uninstall.bat`**：恢复 `index.html` 备份、删除插件资源、停止本地
 代理并移除开机启动项。
 
 ### Orca 升级后
 
-Orca 升级会覆盖 `index.html` 并清空插件目录，重新双击 `install.bat` 即可。
+Orca 升级会覆盖 `index.html` 并清空插件目录，重新双击根目录的 `install.bat` 即可。
 
 ## 使用 / Usage
 
@@ -170,6 +172,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ```
 snapmaker-orca-webview-sidebar-plugin/
+├── install.bat / uninstall.bat  # 一级入口（推荐，双击即可）
 ├── src/                      # AI 参数化模型工作台（独立网页 / 内置 App）
 │   ├── core/                 # 类型、SCAD 解析、提示词、范例、形状契约
 │   ├── engine/               # OpenSCAD WASM 编译 Worker / 主线程 API

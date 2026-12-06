@@ -7,7 +7,41 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.3（安装器与项目定义统一）
+## 当前版本：v1.0.5（一级安装入口 + bat CRLF 修复）
+
+### v1.0.5 已完成
+
+用户反馈双击 bat 出现两条错误：`'nul' 不是内部或外部命令`、
+`'ker' 不是内部或外部命令`；同时希望 `install.bat` 放在仓库一级目录。
+
+- **根因**：bat 文件被保存为 LF-only，cmd.exe 按行解析时把
+  `chcp 65001 >nul` 的 `>nul` 和 `title Snapmaker...` 拆成错误命令。
+- **修复**：
+  - 根目录新增 `install.bat` / `uninstall.bat`，直接调用
+    `orca-plugin\install.ps1` / `orca-plugin\uninstall.ps1`；
+  - 原有 `orca-plugin\install.bat` / `uninstall.bat` 保留，内容同步；
+  - 四个 bat 全部改写为 **CRLF + ASCII 标题**
+    （`Snapmaker Orca WebView Sidebar Plugin - Install / Uninstall`），
+    中文项目名仍由 PowerShell 横幅显示；
+  - 新增 `.gitattributes`：`*.bat -text diff`，保证仓库与下载包中的 bat 保持 CRLF。
+- **文档**：README / orca-plugin README / forum-post 的安装、卸载、升级入口
+  全部改为仓库根目录的 `install.bat` / `uninstall.bat`。
+- 版本 1.0.5；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 186 项）
+- `npm run build` ✓
+- bat 解析冒烟：CRLF + ASCII 的临时 bat 输出 `BATCH_OK`，无 `nul` / `ker` 报错
+- 测试断言：根目录 bat 存在、调用 orca-plugin 下 PS 脚本、四个 bat 均为 CRLF
+
+### v1.0.4 已完成
+
+- Snapmaker Space 入口随语言切换：中文 `https://space.snapmaker.cn/`，
+  其他语言 `https://space.snapmaker.com/en`；
+- `plugin.js` Space 配置增加 `urlEn`，新增 `resolveTabUrl(config)`；
+- 标签 title、打开入口、错误卡「在浏览器打开」都使用 resolve 后的 URL；
+- 代理白名单原本就同时包含 `.com` 与 `.cn`，无需改动。
 
 ### v1.0.3 已完成
 
@@ -165,7 +199,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 - `npm run typecheck` ✓
 - `npm test` ✓：24 个测试文件 / **186 项**
-- `npm run build` ✓（dist 已含 v1.0.3）
+- `npm run build` ✓（dist 已含 v1.0.5）
 - `csc` 编译 `NativeHost.cs` ✓
 - 测试断言：
   - 10 标签顺序：Space → Lab → 论坛 → 混元 → AI → 自定义 1~5
@@ -201,6 +235,10 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.5（2026-12-06）**：根目录新增 `install.bat` / `uninstall.bat`；
+  四个 bat 改为 CRLF + ASCII 标题，修复 `nul` / `ker` 报错；新增 `.gitattributes`。
+- **v1.0.4（2026-12-06）**：Snapmaker Space 随语言切换站点（中文 cn / 其他语言 global en），
+  不增加标签数量。
 - **v1.0.3（2026-12-06）**：安装 / 卸载 / 快捷方式 / 日志 / 源码头部统一到
   「Snapmaker Orca WebView 侧栏集成插件」项目定义。
 - **v1.0.2（2026-12-06）**：WebView 顶部下移 2px（64→66）；标签文字行高 1.4，

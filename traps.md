@@ -5,6 +5,28 @@
 
 ---
 
+## #58 双击 bat 报 `'nul' 不是内部或外部命令` / `'ker' 不是...`：bat 是 LF-only ✅ 已修
+
+**现象**
+双击 `install.bat` / `uninstall.bat`，命令窗口在安装器启动前先报两条错误：
+`'nul' 不是内部或外部命令，也不是可运行的程序或批处理文件。`
+`'ker' 不是内部或外部命令，也不是可运行的程序或批处理文件。`
+
+**根因**
+bat 文件被保存为 **LF-only**（没有 CRLF）。cmd.exe 按行解析时把
+`chcp 65001 >nul` 的重定向拆成 `nul` 命令，把
+`title Snapmaker ...` 拆成 `ker` 等片段。
+
+**解决方案**
+- 四个 bat（根目录 `install.bat` / `uninstall.bat` 与 `orca-plugin\install.bat` /
+  `uninstall.bat`）全部用 **CRLF + ASCII 标题** 重写；
+- 根目录 bat 直接调用 `orca-plugin\install.ps1` / `uninstall.ps1`，作为一级入口；
+- 新增 `.gitattributes`：`*.bat -text diff`，保证仓库和下载包中的 bat 保持 CRLF；
+- 中文项目名保留在 PowerShell 横幅里，bat 标题使用
+  `Snapmaker Orca WebView Sidebar Plugin - Install / Uninstall`，避免编码问题。
+
+---
+
 ## #57 去 iframe 后点击标签 Orca 界面冻结 1~4.5 秒：同步 XHR 等 helper ready ✅ 已修
 
 **现象**

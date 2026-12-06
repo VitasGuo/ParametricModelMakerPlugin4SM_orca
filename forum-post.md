@@ -1,6 +1,6 @@
 # 【开源分享】给 Snapmaker Orca 装上 10 个侧栏标签：Space、Lab、论坛、混元、AI 建模与 5 个自定义网页
 
-> 论坛发布稿 · 基于 v1.0.3 · 2026-12-06
+> 论坛发布稿 · 基于 v1.0.5 · 2026-12-06
 > 发布时建议配 4~6 张截图：① Orca 左侧 10 个插件标签；② Snapmaker Space；
 > ③ Snapmaker Lab / 论坛；④ AI 参数化模型工作台；⑤ 自定义标签配置框；⑥ 统一下方状态栏。
 
@@ -11,7 +11,7 @@
 一个给 **Snapmaker Orca** 用的开源侧栏集成插件：在 Orca 左侧原生标签下方增加 10 个标签，
 把 Snapmaker 官方站点、腾讯混元 3D 与你自己配置的网页直接放进打印机软件里：
 
-1. **Snapmaker Space**：`space.snapmaker.com`；
+1. **Snapmaker Space**：中文 `space.snapmaker.cn`，其他语言 `space.snapmaker.com/en`；
 2. **Snapmaker Lab**：`space.snapmaker.cn/lab`；
 3. **Snapmaker 论坛**：`forum.snapmaker.com`；
 4. **腾讯混元 3D**：文 / 图生 3D 工作台；
@@ -66,7 +66,7 @@ Orca 的界面是 Flutter canvas，且主页面强制 `COEP: credentialless`。�
 
 ## 上手：3 分钟
 
-1. 下载仓库，双击 `orca-plugin\install.bat`（Windows 10/11，需 Node.js 18+，UAC 提权）；
+1. 下载仓库，双击根目录的 `install.bat`（Windows 10/11，需 Node.js 18+，UAC 提权）；
 2. 脚本自动定位 Orca、安装本地代理、编译原生 WebView2 helper、注入插件并重启；
 3. 打开 Orca，左侧出现 10 个标签；
 4. 外部站点首次在窗口内登录即可，之后会一直记住；
@@ -82,7 +82,8 @@ API Key 用你自己的（BYOK）：
 SenseNova、GLM、OpenAI 有浏览器 CORS 限制，安装脚本内置本机代理
 （`127.0.0.1:17329`，只转发白名单域名、不存 Key）自动解决。
 
-卸载双击 `uninstall.bat` 即可恢复备份、清理干净。Orca 升级覆盖页面后重跑一次 `install.bat`。
+卸载双击根目录的 `uninstall.bat` 即可恢复备份、清理干净。Orca 升级覆盖页面后重跑一次
+根目录的 `install.bat`。
 
 ## 技术栈
 
@@ -91,7 +92,7 @@ C# / WebView2（原生 helper）· Node.js（本地代理）。
 
 ## 诚实的说明
 
-- 当前是 **v1.0.3**：10 个标签已在 Orca 2.4.2 实机验证；
+- 当前是 **v1.0.5**：10 个标签已在 Orca 2.4.2 实机验证；
 - 这是**非官方社区项目**，与 Snapmaker 无隶属关系；安装脚本会改 Orca 安装目录下的
   `index.html`（有备份、可恢复），请自行评估风险；
 - 为避免法律与合规风险，固定标签不预置第三方模型站；需要的话请通过自定义标签自行添加；

@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.3 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
+describe('Orca 插件资源（v1.0.5 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -39,7 +39,10 @@ describe('Orca 插件资源（v1.0.3 纯原生 WebView2，5 固定 + 5 自定义
     expect(plugin).toContain('slice(0, 5)');
     expect(plugin).toContain('custom: true');
 
-    expect(plugin).toContain("url: 'https://space.snapmaker.com/'");
+    // Snapmaker Space 随语言切换：中文 cn 站 / 其他语言 global en 站
+    expect(plugin).toContain("url: 'https://space.snapmaker.cn/'");
+    expect(plugin).toContain("urlEn: 'https://space.snapmaker.com/en'");
+    expect(plugin).toContain('if (config.urlEn && english) return config.urlEn;');
     expect(plugin).toContain("url: 'https://space.snapmaker.cn/lab'");
     expect(plugin).toContain("url: 'https://forum.snapmaker.com/'");
     expect(plugin).toContain('label: \'Snapmaker Space\'');
@@ -78,8 +81,23 @@ describe('Orca 插件资源（v1.0.3 纯原生 WebView2，5 固定 + 5 自定义
     const common = readPluginFile('install-common.psm1');
     const plugin = readPluginFile('plugin.js');
 
-    expect(readPluginFile('install.bat')).toContain('Snapmaker Orca WebView 侧栏集成插件 - 安装');
-    expect(readPluginFile('uninstall.bat')).toContain('Snapmaker Orca WebView 侧栏集成插件 - 卸载');
+    const rootInstall = readFileSync(new URL('../install.bat', import.meta.url), 'utf8');
+    const rootUninstall = readFileSync(new URL('../uninstall.bat', import.meta.url), 'utf8');
+
+    expect(readPluginFile('install.bat')).toContain('Snapmaker Orca WebView Sidebar Plugin - Install');
+    expect(readPluginFile('uninstall.bat')).toContain('Snapmaker Orca WebView Sidebar Plugin - Uninstall');
+    // 一级目录入口：用户下载后直接可见
+    expect(rootInstall).toContain('orca-plugin\\install.ps1');
+    expect(rootUninstall).toContain('orca-plugin\\uninstall.ps1');
+    // cmd.exe 必须使用 CRLF，否则 >nul / title 会被拆成错误命令
+    for (const text of [
+      rootInstall,
+      rootUninstall,
+      readPluginFile('install.bat'),
+      readPluginFile('uninstall.bat'),
+    ]) {
+      expect(text.replace(/\r\n/g, '')).not.toContain('\n');
+    }
     expect(install).toContain('Snapmaker Orca WebView 侧栏集成插件 - 安装');
     expect(install).not.toContain('AI 参数化模型 - Snapmaker Orca 插件安装');
     expect(uninstall).toContain('Snapmaker Orca WebView 侧栏集成插件 - 卸载');

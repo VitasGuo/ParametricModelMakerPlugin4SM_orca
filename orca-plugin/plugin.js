@@ -81,7 +81,8 @@
         id: 'snapmaker-space',
         label: 'Snapmaker Space',
         labelEn: 'Snapmaker Space',
-        url: 'https://space.snapmaker.com/',
+        url: 'https://space.snapmaker.cn/',
+        urlEn: 'https://space.snapmaker.com/en',
         local: false,
         icon: ICON_SPACE,
       },
@@ -368,7 +369,7 @@
       } else {
         tab.type = 'button';
       }
-      tab.title = config.local ? initialLabel : initialLabel + ' · ' + config.url;
+      tab.title = config.local ? initialLabel : initialLabel + ' · ' + resolveTabUrl(config);
       tab.setAttribute('aria-label', initialLabel);
       tab.setAttribute('aria-pressed', 'false');
       tab.innerHTML =
@@ -438,6 +439,12 @@
     );
   }
 
+  /** 按当前界面语言选择标签入口：中文用 cn 站，其他语言用 global / en 站。 */
+  function resolveTabUrl(config) {
+    if (config.urlEn && english) return config.urlEn;
+    return config.url;
+  }
+
   /** 打开某个标签对应的页面（全部走原生 WebView2）。 */
   function openEntry(entry) {
     if (entry.config.custom && !entry.config.url) {
@@ -451,7 +458,7 @@
 
     var isApp = !!entry.config.local;
     var isCustom = !!entry.config.custom;
-    var url = isApp ? appEntryUrl() : entry.config.url;
+    var url = isApp ? appEntryUrl() : resolveTabUrl(entry.config);
     var ready = isApp ? seedNativeAppOnce() : Promise.resolve(true);
 
     ready
@@ -520,7 +527,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.3';
+  var appBuildTag = '1.0.5';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);
@@ -835,7 +842,7 @@
       openBtn.type = 'button';
       openBtn.textContent = english ? 'Open in browser' : '在浏览器打开';
       openBtn.addEventListener('click', function () {
-        openInBrowser(entry.config.url);
+        openInBrowser(resolveTabUrl(entry.config));
       });
       actions.appendChild(openBtn);
     }

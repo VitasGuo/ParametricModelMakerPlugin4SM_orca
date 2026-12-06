@@ -1,0 +1,7 @@
+# cmd.exe misparses LF-only batch files (e.g. `>nul` breaks). Keep CRLF in the repository.
+*.bat -text diff
+*.cmd -text diff
+
+# Windows PowerShell scripts: check out with CRLF.
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
