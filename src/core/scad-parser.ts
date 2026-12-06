@@ -4,7 +4,7 @@
  * 纯函数模块：字符串进、结构出。不依赖 DOM、不依赖 chrome API。
  * 可在 Node 单测，未来也能复用到独立编辑器路线。
  *
- * ## 支持的语法（参考 Bambu MakerLab 官方 Customizer 协议 + 实测）
+ * ## 支持的语法（参考 OpenSCAD Customizer 协议 + 实测）
  *
  * 分组注释（创建标签页）：
  *   /* [Box Dimensions] *​/        → 后续参数归入 "Box Dimensions" 组
@@ -195,7 +195,7 @@ function parseControl(bracket: string | null, type: 'number' | 'string' | 'boole
  *
  * 算法：逐行扫描，跟踪括号深度，只在深度 0 时识别分组注释与变量声明。
  * 维护"当前分组"指针；遇到 `[Hidden]` 分组时记录到 hiddenGroups。
- * 支持 makerlab 的行前注释描述（参数声明上一行 // 注释 → description）。
+ * 支持 Customizer 的行前注释描述（参数声明上一行 // 注释 → description）。
  */
 export function parseCustomizer(source: string): ScadCustomization {
   const lines = source.split(/\r?\n/);

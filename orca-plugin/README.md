@@ -1,8 +1,9 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
-把 Snapmaker 生态与常用 3D 网页作为**原生 WebView2 标签**集成进 Snapmaker Orca 的
-Flutter Web 界面。插件不修改 Flutter JS，只在 `resources/web/flutter_web/index.html`
-注入一个 overlay 脚本，并通过本地代理控制一个原生 WebView2 helper。
+把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
+Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
+`resources/web/flutter_web/index.html` 注入一个 overlay 脚本，并通过本地代理控制一个
+原生 WebView2 helper。
 
 > 这不是 Snapmaker 官方插件 API。Orca 的 Flutter 界面是编译后的 canvas，没有 DOM 级
 > 扩展点；本插件通过固定定位的标签模拟原生标签。安装需要管理员权限，卸载会恢复备份。
@@ -11,15 +12,25 @@ Flutter Web 界面。插件不修改 Flutter JS，只在 `resources/web/flutter_
 
 | # | 标签 | 地址 |
 |---|---|---|
-| 1 | AI 参数化模型 / AI Parametric Model | `/web/flutter_web/model-lab/index.html`（本地） |
+| 1 | Snapmaker Space | `https://space.snapmaker.com/` |
 | 2 | Snapmaker Lab | `https://space.snapmaker.cn/lab` |
 | 3 | Snapmaker 论坛 / Snapmaker Forum | `https://forum.snapmaker.com/` |
 | 4 | 腾讯混元 3D / Tencent Hunyuan 3D | `https://3d.hunyuan.tencent.com/studio/creation/model/high` |
-| 5 | MakerWorld | `https://makerworld.com.cn/zh` |
-| 6 | MakerLab | `https://makerworld.com.cn/zh/makerlab?from=navbar` |
+| 5 | AI 参数化模型 / AI Parametric Model | `/web/flutter_web/model-lab/index.html`（本地） |
+| 6-10 | 自定义 1~5 / Custom 1-5 | 用户配置，保存在 Orca 页面 localStorage |
 
-英文界面显示英文标签。标签表集中在 `plugin.js` 的 `CONFIG.tabs`；新增站点时还要把域名
-加入 `local-proxy.mjs` 的 `OPEN_HOSTS`（`/open` 系统浏览器兜底使用同一白名单）。
+英文界面显示英文标签。固定标签表集中在 `plugin.js` 的 `CONFIG.tabs`；新增固定站点时
+还要把域名加入 `local-proxy.mjs` 的 `OPEN_HOSTS`（`/open` 系统浏览器兜底使用同一白名单）。
+
+### 自定义标签
+
+- 未配置时点击标签弹出配置框（名称 + 网址）；已配置时点击直接打开。
+- 标签右侧铅笔按钮可重新配置 / 清除。
+- 配置保存到 `localStorage["model-lab-orca:custom-tabs"]`，最多 5 项。
+- 支持 http / https，禁止带用户名 / 密码；点击保存后以 `target: "custom"` 发给代理。
+- 代理只校验协议 / 凭据，不限制主机；自定义页面复用外部 controller
+  （`native-webview2` profile），不会进入 `/open` 系统浏览器白名单。
+- 已知边界：清除 Orca 站点数据会丢失配置；自定义网址由用户自行确认来源与合规性。
 
 ## 安装
 
@@ -43,11 +54,11 @@ Orca 主页面响应带 `Cross-Origin-Embedder-Policy: credentialless`，嵌套 
 又过不了 Orca 的 COEP。
 
 beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无法修改响应头，登录
-仍只能维持一个会话。beta.13 起所有标签都直接由原生 WebView2 承载：
+仍只能维持一个会话。v1.0 所有标签都直接由原生 WebView2 承载：
 
 - 外部站点是独立第一方上下文，Cookie / localStorage 跨刷新 / 重启保留；
 - 不再需要 Service Worker；
-- helper 不可用时显示错误卡（重试 / 在浏览器打开），不回退 iframe。
+- helper 不可用时显示错误卡（重试 / 在浏览器打开 / 复制网址），不回退 iframe。
 
 旧版本注册的 `model-lab-sw.js` 会在插件启动时通过
 `navigator.serviceWorker.getRegistrations()` 注销；安装脚本也会删除目标目录中的旧文件。
@@ -57,10 +68,10 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
 `native/NativeHost.cs` 是安装时用 `csc.exe` 编译的 WinForms 消息泵程序，
 在同一个进程里创建两个 `CoreWebView2Controller`：
 
-| controller | profile | 加载内容 |
-|---|---|---|
-| `appController` | `%LOCALAPPDATA%\...\native-webview2-app` | 本地 `/web/flutter_web/model-lab/index.html` |
-| `extController` | `%LOCALAPPDATA%\...\native-webview2` | Snapmaker Lab / 论坛 / 混元 / MakerWorld / MakerLab |
+| controller | profile | 加载内容 | 底部 |
+|---|---|---|---|
+| `appController` | `%LOCALAPPDATA%\...\native-webview2-app` | 本地 `/web/flutter_web/model-lab/index.html` | 铺满（App 自带底栏） |
+| `extController` | `%LOCALAPPDATA%\...\native-webview2` | Space / Lab / 论坛 / 混元 / 自定义标签 | 让出 24 CSS px 统一底栏 |
 
 关键实现：
 
@@ -70,8 +81,9 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
 - WebView2 子窗口类名是 `Chrome_WidgetWin_0`；helper 按进程 ID 在 Orca 子窗口中查找，
   并用 `SetWindowPos(HWND_TOP, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)` 置顶，
   否则会被 Flutter 内容盖住。
-- **定位**：左侧让出 262 CSS px 侧栏；顶部从 66 CSS px（Orca 工具栏下沿）开始；
-  高度 = 客户区高度 - top；宽度 = 客户区宽度 - 侧栏。所有尺寸按 DPI 缩放。
+- **定位**：左侧让出 262 CSS px 侧栏；顶部从 64 CSS px（与 Orca 工具栏下沿对齐）开始；
+  宽度 = 客户区宽度 - 侧栏；App 高度铺满到底部，外部页面再减去 24 CSS px 底栏。
+  所有尺寸按 DPI 缩放。
 - **切标签**：只 `IsVisible` / `ShowWindow`，不导航；App 当前项目 / 对话不会重载。
 - 同一个外部 controller 在切换不同外部站点时会导航：登录 profile 保留，但该站点页面
   内状态会重置。
@@ -80,11 +92,25 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
 - Orca 最小化时客户区尺寸为 0，helper 不能可靠定位；因此安装器用
   `explorer.exe` 以普通用户身份重启 Orca，避免管理员（高完整性）进程导致无法嵌入。
 
+## 统一底栏
+
+插件在 Orca 页面底部绘制 `#model-lab-orca-footer`（24 CSS px）：
+
+```
+WebView 侧栏集成插件 v1.0.0        开发者 VitasGuo · GPL-2.0 · GitHub
+```
+
+- 仅外部 / 自定义页面显示；App 页隐藏并使用 App 自带底栏。
+- ext controller 底部预留同高，底栏不会被网页遮挡。
+- GitHub 链接走本地代理 `/open` 在系统浏览器打开；`OPEN_HOSTS` 包含 `github.com`。
+- 点击底栏不会收起原生页面（pointerdown 白名单包含 footer）。
+
 ## 控制协议
 
 本地代理与 helper 通过 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 下的 JSON 文件通信：
 
 - `native-command.json`：`{ seq, action: "open" | "hide" | "close", target: "app" | "external", url }`
+  （自定义标签在代理层把 `custom` 映射为 `external`，复用外部 controller）
 - `native-status.json`：
   `{ pid, ready, visible, target, url, error, seedApplied, ts }`
 - `native-seed.json`：首次 App 加载前注入的 localStorage 数据
@@ -93,6 +119,7 @@ beta.9 曾用同源 Service Worker 给 App iframe 补 COEP，但外部站点无�
 helper 每 300 ms 轮询指令并回写状态。插件只与本地代理通信：
 
 - `POST /native/open`：校验 `target` 与 URL，必要时启动 helper，等待 `ready` 后返回。
+  `target: "custom"` 允许任意 http / https（禁止用户名 / 密码）。
 - `POST /native/hide` / `/native/close`：收起 / 关闭原生窗口。
 - `POST /native/seed`：写入一次性迁移数据（上限 8 MB）。
 - `GET /native/status`：读取 helper 状态。
@@ -113,16 +140,18 @@ lang，排除 logs 与 corrupt-backup），发给 `/native/seed`。helper 在首
 | 左侧栏宽度 | 262 CSS px（截图 327 物理 px / DPR 1.25） |
 | 原生标签底部 | 359 CSS px（Orca 2.4.2 登录后 4 个原生标签：171 + 4 × 47） |
 | 预留槽位 | 3 个标签高度（3 × 47 = 141 CSS px） |
-| 插件标签 top | 500 / 547 / 594 / 641 / 688 / 735 CSS px |
+| 插件标签 top | 500 / 547 / 594 / 641 / 688 / 735 / 782 / 829 / 876 / 923 CSS px |
 | 标签高度 | 47 CSS px |
 | 图标左边距 | 42 CSS px；文本左缘 65 CSS px（与 Orca 原生标签对齐） |
 | 标签容器 | `#model-lab-orca-tabs`；窗口较矮时 `max-height` + 纵向滚动 |
 | 页面承载 | 全部为原生 WebView2（无 iframe、无 panel） |
+| 统一底栏 | 24 CSS px；仅外部 / 自定义页面显示，ext controller 底部预留同高 |
 
 ## 错误处理
 
-- 打开失败（代理未运行 / helper 未编译 / WebView2 初始化失败 / URL 不在白名单）时，
-  内容区显示错误卡：错误详情 + 「重试」；外部站点额外提供「在浏览器打开」。
+- 打开失败（代理未运行 / helper 未编译 / WebView2 初始化失败 / URL 不合法）时，
+  内容区显示错误卡：错误详情 + 「重试」；固定外部站点提供「在浏览器打开」，
+  自定义标签提供「复制网址」（系统浏览器 `/open` 仍只接受白名单）。
 - 再次点击当前标签或点击 Orca 其它区域会收起原生窗口。
 - 错误卡不使用 iframe，因此不会触发 COEP，也不会造成登录态分裂。
 
@@ -131,7 +160,7 @@ lang，排除 logs 与 corrupt-backup），发给 `/native/seed`。helper 在首
 `local-proxy.mjs` 监听 `127.0.0.1:17329`：
 
 - `POST /proxy`：`{ url, headers, body }`，只转发 AI 白名单域名，不存储 API Key。
-- `POST /open`：`{ url }`，用系统默认浏览器打开白名单站点。
+- `POST /open`：`{ url }`，用系统默认浏览器打开固定白名单站点（含底栏 GitHub 链接）。
 - `GET /health`：探活。
 - 原生 helper 控制接口见上文。
 
@@ -154,12 +183,15 @@ npm run orca:proxy
   `plugin.js` 里的 `sidebarWidth` / `nativeTabsBottom` / `reservedSlots`。
 - 所有标签依赖原生 helper；`csc.exe` 或 WebView2 Runtime 缺失时无法打开页面。
 - App 与外部站点各一个 controller；外部站点之间切换会导航。
+- 自定义标签配置保存在 Orca 页面 localStorage；清除站点数据会丢失。自定义网址由用户
+  自行确认来源，插件不做站点信誉判断。
 - 深色主题：当前按浅色 Orca 主题适配。
 - 第三方站点的可用性、登录策略与页面结构由站点自身决定。
 
 ## 文件
 
-- `plugin.js`：六个 overlay 标签，调用本地代理打开 / 收起原生 WebView2。
+- `plugin.js`：10 个 overlay 标签（含 5 个自定义标签配置框与统一底栏），
+  调用本地代理打开 / 收起原生 WebView2。
 - `native/NativeHost.cs`：原生 WebView2 宿主源码（安装时编译）。
 - `native/Microsoft.Web.WebView2.Core.dll` / `native/WebView2Loader.dll`：WebView2 SDK
   运行库（BSD-3-Clause，许可证与 NOTICE 见同目录）。

@@ -195,7 +195,7 @@ Write-Host '  校验通过。' -ForegroundColor Green
 
 Write-Host ''
 Write-Host '安装完成。' -ForegroundColor Green
-Write-Host '打开 Snapmaker Orca，点击左侧栏的「AI 参数化模型」「Snapmaker Lab」「Snapmaker 论坛」「腾讯混元 3D」「MakerWorld」或「MakerLab」。' -ForegroundColor White
+Write-Host '打开 Snapmaker Orca，点击左侧栏的「Snapmaker Space」「Snapmaker Lab」「Snapmaker 论坛」「腾讯混元 3D」「AI 参数化模型」或五个自定义标签。' -ForegroundColor White
 Write-Host "卸载：powershell -ExecutionPolicy Bypass -File `"$PSScriptRoot\uninstall.ps1`"" -ForegroundColor DarkGray
 Write-Host ''
 

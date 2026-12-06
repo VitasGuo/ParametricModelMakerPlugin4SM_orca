@@ -1,24 +1,25 @@
-# 【开源分享】给 Snapmaker Orca 装上六个侧栏标签：Lab、论坛、混元、MakerWorld、MakerLab 与 AI 参数化建模
+# 【开源分享】给 Snapmaker Orca 装上 10 个侧栏标签：Space、Lab、论坛、混元、AI 建模与 5 个自定义网页
 
-> 论坛发布稿 · 基于 v0.8.0-beta.14 · 2026-12-06
-> 发布时建议配 4~6 张截图：① Orca 左侧六个插件标签；② MakerWorld 首页；③ MakerLab 3D Studio；
-> ④ Snapmaker 论坛；⑤ AI 参数化模型工作台；⑥ 参数面板 / 导出 STL。
+> 论坛发布稿 · 基于 v1.0.0 · 2026-12-06
+> 发布时建议配 4~6 张截图：① Orca 左侧 10 个插件标签；② Snapmaker Space；
+> ③ Snapmaker Lab / 论坛；④ AI 参数化模型工作台；⑤ 自定义标签配置框；⑥ 统一下方状态栏。
 
 ---
 
 ## 它是什么
 
-一个给 **Snapmaker Orca** 用的开源侧栏集成插件：在 Orca 左侧原生标签下方增加六个标签，
-把 Snapmaker 生态与常用 3D 网页直接放进打印机软件里：
+一个给 **Snapmaker Orca** 用的开源侧栏集成插件：在 Orca 左侧原生标签下方增加 10 个标签，
+把 Snapmaker 官方站点、腾讯混元 3D 与你自己配置的网页直接放进打印机软件里：
 
-- **AI 参数化模型**：一句话生成可打印的 OpenSCAD 模型，真实编译、3D 预览、滑杆调参、导出 STL / 3MF；
-- **Snapmaker Lab**：`space.snapmaker.cn/lab`；
-- **Snapmaker 论坛**：`forum.snapmaker.com`；
-- **腾讯混元 3D**：文 / 图生 3D 工作台；
-- **MakerWorld**：模型社区；
-- **MakerLab**：MakerWorld 3D Studio。
+1. **Snapmaker Space**：`space.snapmaker.com`；
+2. **Snapmaker Lab**：`space.snapmaker.cn/lab`；
+3. **Snapmaker 论坛**：`forum.snapmaker.com`；
+4. **腾讯混元 3D**：文 / 图生 3D 工作台；
+5. **AI 参数化模型**：一句话生成可打印的 OpenSCAD 模型，真实编译、3D 预览、调参、导出；
+6-10. **自定义 1~5**：点击后自己填名称和网址，想加什么网页就加什么。
 
 所有页面都跑在**原生 WebView2** 里，登录状态跨 Orca 刷新 / 重启保留，不丢配置、不丢账号。
+每个外部页面底部都有一条与 AI 工作台一致的状态栏：版本、开发者、GPL-2.0 与 GitHub 链接。
 
 ## 为什么不是 iframe
 
@@ -28,11 +29,11 @@ Orca 的界面是 Flutter canvas，且主页面强制 `COEP: credentialless`。�
 
 这个插件换了一个基座：本地代理启动一个原生 WebView2 helper，直接嵌进 Orca 内容区：
 
-- App 与外部站点各一个 WebView2 controller + 独立持久 profile；
+- AI 工作台与外部站点各一个 WebView2 controller + 独立持久 profile；
 - 切标签只 show / hide，不导航，不重载；
 - 外部站点是独立第一方上下文，Cookie / localStorage 正常持久；
 - 不再使用 iframe，也不再需要 Service Worker；
-- helper 不可用时显示错误卡（重试 / 在浏览器打开），不会静默失败。
+- helper 不可用时显示错误卡（重试 / 在浏览器打开 / 复制网址），不会静默失败。
 
 ## AI 参数化模型
 
@@ -40,7 +41,7 @@ Orca 的界面是 Flutter canvas，且主页面强制 `COEP: credentialless`。�
 
 > 「做一个仿瓷器的高足碗，碗口直径 90mm，带参数可以调高度和碗口大小」
 
-得到不是一张效果图，而是一份**带参数面板的 OpenSCAD 源码**：右边拖滑杆实时改模型，
+得到的不是一张效果图，而是一份**带参数面板的 OpenSCAD 源码**：右边拖滑杆实时改模型，
 切到源码页可以直接改，全程真实编译、真实预览，最后导出 STL / 3MF。
 
 核心思路是让模型对结果负责：
@@ -53,11 +54,20 @@ Orca 的界面是 Flutter canvas，且主页面强制 `COEP: credentialless`。�
 
 此外还有 50 个真实引擎回归过的范例、图片转像素画、批量变体、历史版本、中英双语。
 
+## 自定义标签
+
+1. 点击「自定义 1~5」中的任意一个；
+2. 填写名称和网址（http / https），点「保存并打开」；
+3. 之后点击标签直接打开；右侧铅笔按钮可以修改或清除。
+
+配置保存在 Orca 页面的 localStorage，刷新 Orca 不会丢；清除 Orca 站点数据会重置。
+自定义网页由你自己确认来源与合规性，插件不预置第三方模型站。
+
 ## 上手：3 分钟
 
 1. 下载仓库，双击 `orca-plugin\install.bat`（Windows 10/11，需 Node.js 18+，UAC 提权）；
 2. 脚本自动定位 Orca、安装本地代理、编译原生 WebView2 helper、注入插件并重启；
-3. 打开 Orca，左侧出现六个标签；
+3. 打开 Orca，左侧出现 10 个标签；
 4. 外部站点首次在窗口内登录即可，之后会一直记住；
 5. AI 参数化模型首次点右上角「设置」，填 Provider / 模型 / API Key。
 
@@ -80,10 +90,11 @@ C# / WebView2（原生 helper）· Node.js（本地代理）。
 
 ## 诚实的说明
 
-- 当前是 **Beta 预览版（v0.8.0-beta.14）**：六个标签已在 Orca 2.4.2 实机验证，
-  但第三方站点改版、登录策略与网络状况仍可能影响使用；
+- 当前是 **v1.0.0**：10 个标签已在 Orca 2.4.2 实机验证；
 - 这是**非官方社区项目**，与 Snapmaker 无隶属关系；安装脚本会改 Orca 安装目录下的
   `index.html`（有备份、可恢复），请自行评估风险；
+- 为避免法律与合规风险，固定标签不预置 MakerWorld / MakerLab 等第三方模型站；
+  需要的话请通过自定义标签自行添加；
 - 所有标签依赖 WebView2 Runtime 与系统 `csc.exe`；helper 编译失败时只会显示错误卡；
 - API Key 明文存本机 WebView2 profile，建议只在个人设备使用；
 - `openscad.wasm` 约 10.6MB，首次加载需下载；中文 `text()` 需要上传系统字体。

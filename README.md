@@ -2,36 +2,36 @@
 
 > **English**: WebView Sidebar Integration Plugin for Snapmaker Orca
 
-把 Snapmaker 生态与常用 3D 网页作为**原生 WebView2 标签**嵌进 Snapmaker Orca 左侧栏：
-统一持久登录、无 iframe、无额外窗口；同时内置「AI 参数化模型」工作台
-（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
+把 Snapmaker 官方站点、腾讯混元 3D 与用户自己配置的网页，作为**原生 WebView2 标签**
+嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
+「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
+**版本 / Version**: v1.0.0<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
-> **Beta 预览版 / Beta preview — v0.8.0-beta.14**
-> 插件链路已在 Snapmaker Orca 2.4.2 实机验证；各站点登录与页面行为由站点自身决定，
-> 接口和文档可能继续调整。
-
 ---
 
-## 六个标签 / Six tabs
+## 标签 / Tabs
 
-插件在 Orca 原生标签下方叠加六个标签，全部由同一个原生 WebView2 helper 承载：
+插件在 Orca 原生标签下方叠加 **10 个标签**（5 个固定 + 5 个自定义），全部由同一个
+原生 WebView2 helper 承载：
 
-| 标签 | 页面 | 说明 |
-|---|---|---|
-| **AI 参数化模型**<br>AI Parametric Model | `/web/flutter_web/model-lab/index.html` | 内置工作台：自然语言生成 OpenSCAD、浏览器内真实编译、3D 预览、调参、导出 STL / 3MF |
-| **Snapmaker Lab** | `https://space.snapmaker.cn/lab` | Snapmaker 官方 Lab；登录状态跨 Orca 刷新 / 重启保留 |
-| **Snapmaker 论坛**<br>Snapmaker Forum | `https://forum.snapmaker.com/` | Snapmaker 官方社区；第一方上下文，登录持久 |
-| **腾讯混元 3D**<br>Tencent Hunyuan 3D | `https://3d.hunyuan.tencent.com/studio/creation/model/high` | 腾讯混元文 / 图生 3D 工作台 |
-| **MakerWorld** | `https://makerworld.com.cn/zh` | MakerWorld 中文模型社区 |
-| **MakerLab** | `https://makerworld.com.cn/zh/makerlab?from=navbar` | MakerWorld 3D Studio（MakerLab） |
+| # | 标签 | 页面 | 说明 |
+|---|---|---|---|
+| 1 | **Snapmaker Space** | `https://space.snapmaker.com/` | Snapmaker Space 社区入口 |
+| 2 | **Snapmaker Lab** | `https://space.snapmaker.cn/lab` | Snapmaker 官方 Lab；登录跨 Orca 刷新 / 重启保留 |
+| 3 | **Snapmaker 论坛**<br>Snapmaker Forum | `https://forum.snapmaker.com/` | Snapmaker 官方社区；第一方上下文，登录持久 |
+| 4 | **腾讯混元 3D**<br>Tencent Hunyuan 3D | `https://3d.hunyuan.tencent.com/studio/creation/model/high` | 腾讯混元文 / 图生 3D 工作台 |
+| 5 | **AI 参数化模型**<br>AI Parametric Model | `/web/flutter_web/model-lab/index.html` | 内置工作台：自然语言生成 OpenSCAD、真实编译、3D 预览、调参、导出 STL / 3MF |
+| 6-10 | **自定义 1~5**<br>Custom 1-5 | 用户配置 | 点击标签填写名称与网址；配置保存在 Orca 页面 localStorage |
 
 - 点击标签打开对应页面；再次点击当前标签收起原生窗口，回到 Orca 自己的页面。
 - 点击 Orca 原生标签或左下其它区域也会收起原生窗口。
-- 标签表集中在 `orca-plugin/plugin.js` 的 `CONFIG.tabs`，新增站点只需增加配置并把域名加入
-  本地代理白名单。
+- 自定义标签：未配置时点击弹出配置框；已配置时点击直接打开，标签右侧铅笔按钮可
+  重新配置 / 清除。支持 http / https 网址，不允许带用户名 / 密码。
+- 固定标签只集成 Snapmaker 官方站点、腾讯混元 3D 与本项目内置的 AI 工作台；
+  其他第三方站点由用户通过自定义标签自行添加，插件不预置第三方模型站。
 
 ## 为什么用原生 WebView2
 
@@ -40,18 +40,21 @@
    临时存储」上下文，刷新必丢登录与 localStorage；普通 iframe 又过不了 COEP。
 3. **原生 WebView2 是独立第一方上下文**：每个站点有自己的持久 profile，Cookie /
    localStorage 跨 Orca 刷新与重启保留，也不受 Orca 页面 COEP 影响。
-4. **切标签只 show / hide，不导航**：App 的当前项目 / 对话、外部站点的页面状态不会因
-   切标签而重载。
+4. **切标签只 show / hide，不导航**：AI 工作台的当前项目 / 对话、外部站点的页面状态
+   不会因切标签而重载。
 
-插件不再使用 iframe，也不再注册 Service Worker；旧版本遗留的 SW 会在插件启动时注销，
+插件不使用 iframe，也不注册 Service Worker；旧版本遗留的 SW 会在插件启动时注销，
 安装脚本也会删除旧的 `model-lab-sw.js`。
 
 ## 功能 / Features
 
-- **六个原生标签**：AI 参数化模型、Snapmaker Lab、Snapmaker 论坛、腾讯混元 3D、
-  MakerWorld、MakerLab。
-- **持久登录**：App 与外部站点各用一个 WebView2 controller + 独立持久 profile；
+- **5 个固定标签 + 5 个自定义标签**：Snapmaker Space、Snapmaker Lab、Snapmaker 论坛、
+  腾讯混元 3D、AI 参数化模型，以及 5 个可自行配置网址的自定义标签。
+- **持久登录**：AI 工作台与外部站点各用一个 WebView2 controller + 独立持久 profile；
   切标签只 show / hide。
+- **统一底栏**：外部 / 自定义页面底部显示与 AI 工作台同款的状态栏：
+  「WebView 侧栏集成插件 v… · 开发者 VitasGuo · GPL-2.0 · GitHub」；
+  ext controller 底部让出 24 CSS px，底栏不会被网页遮挡，GitHub 可直接点击。
 - **AI 参数化模型**：自然语言生成可打印的 OpenSCAD 模型；浏览器内用 OpenSCAD WASM
   真实编译；Customizer 参数滑杆；Three.js 预览；STL / 3MF / 分件 STL / `.scad` /
   项目 JSON 导出；50 个范例；历史版本；图片转像素画；批量变体。
@@ -59,7 +62,7 @@
   一次性注入原生 App profile；CJK 字体 IndexedDB 不迁移，需要重新上传。
 - **下载 / 新窗口**：两个 controller 都监听 `DownloadStarting`，导出文件保存到系统
   「下载」目录；`NewWindowRequested` 用系统浏览器打开。
-- **错误可见**：原生 helper 不可用时显示错误卡（重试 / 在浏览器打开 / 关闭），
+- **错误可见**：原生 helper 不可用时显示错误卡（重试 / 在浏览器打开 / 复制网址 / 关闭），
   不会静默失败，也不会回退 iframe。
 - **本地 AI 代理**：`127.0.0.1:17329` 解决 SenseNova / GLM / OpenAI 等浏览器 CORS 限制；
   API Key 只由页面在每次请求时携带，代理不存储。
@@ -91,7 +94,7 @@
    - 备份 `index.html` 为 `index.html.model-lab-backup`，注入
      `<script src="/web/flutter_web/model-lab/plugin.js"></script>`；
    - 校验并重启 Orca。
-4. 打开 Orca，左侧原生标签下方出现六个插件标签。
+4. 打开 Orca，左侧原生标签下方出现 10 个插件标签。
 
 > 如果 Orca 以管理员（高完整性）身份运行，用户级 helper 无法嵌入它；安装器会用
 > `explorer.exe` 以普通用户身份重启 Orca。
@@ -110,8 +113,10 @@ Orca 升级会覆盖 `index.html` 并清空插件目录，重新双击 `install.
 - **AI 参数化模型**：首次点右上角「设置」选择 Provider、填写模型与 API Key；
   API 代理地址保持 `http://127.0.0.1:17329/proxy`（安装器已启动）。
   在左侧对话描述需求，右侧调参，满意后「文件 → 导出 STL / 3MF」。
-- **Snapmaker Lab / 论坛 / 混元 / MakerWorld / MakerLab**：首次在窗口内登录，
-  登录状态会保存在各自的 WebView2 profile 中；下次打开无需重复登录。
+- **Snapmaker Space / Lab / 论坛 / 混元**：首次在窗口内登录，登录状态会保存在各自的
+  WebView2 profile 中；下次打开无需重复登录。
+- **自定义标签**：点击未配置的标签，填写名称与网址后「保存并打开」；之后再次点击
+  直接打开。右侧铅笔按钮可修改或清除配置。
 - **收起**：再次点击当前标签，或点击 Orca 原生标签即可收起原生窗口。
 
 ### AI Provider 与 CORS
@@ -131,7 +136,7 @@ Orca 升级会覆盖 `index.html` 并清空插件目录，重新双击 `install.
 
 ```
 Snapmaker Orca（Flutter Web，COEP: credentialless）
-  └─ plugin.js：左侧 DOM overlay 六个标签
+  └─ plugin.js：左侧 DOM overlay 10 标签 + 底部统一状态栏
         │  POST /native/open | /native/hide | /native/seed
         ▼
   local-proxy.mjs  127.0.0.1:17329
@@ -141,11 +146,12 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
         ├─ appController  → profile native-webview2-app
         │                  本地 /web/flutter_web/model-lab/index.html
         └─ extController  → profile native-webview2
-                           Snapmaker Lab / 论坛 / 混元 / MakerWorld / MakerLab
+                           Space / Lab / 论坛 / 混元 / 自定义标签
 ```
 
 - **定位**：helper 直接以 Orca 主窗口 HWND 创建 WebView2 controller；左侧让出
-  262 CSS px 侧栏，顶部从 66 CSS px（Orca 工具栏下沿）开始，底部铺满。
+  262 CSS px 侧栏，顶部从 64 CSS px（与 Orca 工具栏下沿对齐）开始。
+  App 页铺满到底部；外部页面底部让出 24 CSS px，用于插件统一底栏。
 - **标签位置**：原生标签底部 359 px + 预留 3 × 47 px = 500 px 起，每个标签 47 px；
   窗口较矮时标签容器可滚动。
 - **控制协议**：插件只与本地代理通信；代理校验 URL、写指令文件、等待 helper `ready`。
@@ -167,7 +173,7 @@ snapmaker-orca-webview-sidebar-plugin/
 │   ├── storage/              # 项目、历史、字体、下载
 │   └── ui/                   # 布局、对话、参数、侧栏
 ├── orca-plugin/              # Orca 插件
-│   ├── plugin.js             # 左侧 overlay 六标签
+│   ├── plugin.js             # 左侧 overlay 10 标签 + 自定义标签 + 统一底栏
 │   ├── native/NativeHost.cs  # 原生 WebView2 helper 源码 + SDK
 │   ├── local-proxy.mjs       # 本地 AI 中继 + helper 控制接口
 │   ├── install.ps1 / uninstall.ps1 / install-common.psm1
@@ -202,8 +208,9 @@ npm run orca:proxy
 ### 本地代理接口
 
 - `POST /proxy`：`{ url, headers, body }`，只转发 AI 白名单域名。
-- `POST /open`：`{ url }`，用系统默认浏览器打开白名单站点。
-- `POST /native/open`：`{ target: "app" | "external", url }`，校验后交给 helper。
+- `POST /open`：`{ url }`，用系统默认浏览器打开固定白名单站点（含底栏 GitHub）。
+- `POST /native/open`：`{ target: "app" | "external" | "custom", url }`，校验后交给 helper；
+  `custom` 允许用户配置的 http / https 任意主机，复用外部 profile。
 - `POST /native/hide` / `/native/close` / `/native/seed`。
 - `GET /native/status` / `GET /health`。
 
@@ -214,10 +221,12 @@ npm run orca:proxy
 - 所有标签依赖原生 WebView2；helper 编译失败或 WebView2 Runtime 缺失时只显示错误卡，
   不再回退 iframe。
 - 同一个外部 controller 在切换不同外部站点时会导航：登录 profile 保留，但该站点
-  页面内状态会重置。
+  页面内状态会重置；自定义标签也复用这个 controller。
+- 自定义标签的名称 / 网址保存在 Orca 页面的 localStorage；清除 Orca 站点数据会丢失配置。
+  自定义网址允许任意 http / https 主机，由用户自行确认来源；系统浏览器 `/open` 仍只接受
+  固定白名单站点。
 - 旧 iframe 的未保存源码 / 对话不会迁移；CJK 字体 IndexedDB 需要在新 App 中重新上传。
-- 第三方站点（Lab / 论坛 / 混元 / MakerWorld / MakerLab）的可用性、登录与页面行为由
-  站点自身决定。
+- 第三方站点（Space / Lab / 论坛 / 混元）的可用性、登录与页面行为由站点自身决定。
 - 当前按浅色 Orca 主题适配；深色主题需要补 CSS。
 - AI 参数化模型的 API Key 以明文保存在本机 WebView2 profile / localStorage；本机泄露
   风险由用户自行承担。
@@ -225,4 +234,5 @@ npm run orca:proxy
 ## 免责声明 / Disclaimer
 
 本项目是非官方社区项目，与 Snapmaker 无隶属关系。安装脚本会修改 Orca 安装目录下的
-`index.html`（可逆，卸载时恢复备份），请自行评估风险。
+`index.html`（可逆，卸载时恢复备份），请自行评估风险。固定标签只集成 Snapmaker 官方
+站点与腾讯混元 3D；用户通过自定义标签添加的第三方网页由用户自行确认授权与合规性。

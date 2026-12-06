@@ -27,14 +27,13 @@ const ALLOWED_HOSTS = new Set([
   'api.openai.com',
   'api.anthropic.com',
 ]);
-/** /open 只允许打开这些外部生 3D 站点，避免变成任意 URL 启动器。 */
+/** /open 只允许打开这些固定站点 + 底栏 GitHub，避免变成任意 URL 启动器。 */
 const OPEN_HOSTS = new Set([
+  'space.snapmaker.com',
   'space.snapmaker.cn',
   'forum.snapmaker.com',
   '3d.hunyuan.tencent.com',
-  'makerworld.com.cn',
-  'hyper3d.ai',
-  'www.meshy.ai',
+  'github.com',
 ]);
 
 /** 原生 WebView2 helper（安装脚本编译）与指令/状态文件。 */
@@ -102,8 +101,18 @@ const server = http.createServer((req, res) => {
         return;
       }
       const raw = payload && typeof payload.url === 'string' ? payload.url : '';
-      const targetName = payload && payload.target === 'app' ? 'app' : 'external';
-      const target = targetName === 'app' ? validateAppUrl(raw) : validateOpenUrl(raw);
+      const targetName =
+        payload && payload.target === 'app'
+          ? 'app'
+          : payload && payload.target === 'custom'
+            ? 'custom'
+            : 'external';
+      const target =
+        targetName === 'app'
+          ? validateAppUrl(raw)
+          : targetName === 'custom'
+            ? validateCustomUrl(raw)
+            : validateOpenUrl(raw);
       if (!target) {
         json(res, 403, { error: `URL not allowed: ${raw}` });
         return;
@@ -112,7 +121,8 @@ const server = http.createServer((req, res) => {
         json(res, 503, { error: 'Native WebView2 helper unavailable' });
         return;
       }
-      writeNativeCommand('open', target.href, targetName);
+      // helper 只有 app / external 两个 controller；自定义标签复用 external profile
+      writeNativeCommand('open', target.href, targetName === 'app' ? 'app' : 'external');
       // 首次启动 helper 需要 1~2 秒初始化 WebView2；等 ready 再回 200，
       // 超时返回 503，插件显示错误卡（不再回退 iframe）。
       respondWhenNativeReady(res, Date.now() + 4500);
@@ -286,6 +296,20 @@ function validateOpenUrl(raw) {
   ) {
     return null;
   }
+  return target;
+}
+
+/** 校验用户自定义标签 URL（http / https，禁止凭据；由用户显式配置）。 */
+function validateCustomUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
+  if (!target.hostname || target.username || target.password) return null;
   return target;
 }
 

@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（beta.14 纯原生 WebView2，六标签）', () => {
+describe('Orca 插件资源（v1.0.0 纯原生 WebView2，5 固定 + 5 自定义 + 统一底栏）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -18,24 +18,43 @@ describe('Orca 插件资源（beta.14 纯原生 WebView2，六标签）', () => 
     expect(existsSync(new URL('../orca-plugin/model-lab-sw.js', import.meta.url))).toBe(false);
   });
 
-  it('六个标签齐全，MakerWorld / MakerLab / Snapmaker 论坛地址正确', () => {
+  it('十个标签按 Space → Lab → 论坛 → 混元 → AI → 自定义 1~5 排列', () => {
     const plugin = readPluginFile('plugin.js');
-    for (const id of [
-      'model-lab',
+    const fixedIds = [
+      'snapmaker-space',
       'snapmaker-lab',
       'snapmaker-forum',
       'hunyuan-3d',
-      'makerworld',
-      'makerlab',
-    ]) {
-      expect(plugin).toContain(`id: '${id}'`);
+      'model-lab',
+    ];
+    let last = -1;
+    for (const id of fixedIds) {
+      const at = plugin.indexOf(`id: '${id}'`);
+      expect(at, id).toBeGreaterThan(last);
+      last = at;
     }
-    expect(plugin).toContain("url: 'https://makerworld.com.cn/zh'");
-    expect(plugin).toContain("url: 'https://makerworld.com.cn/zh/makerlab?from=navbar'");
+    // 五个自定义标签追加在固定标签之后
+    expect(plugin.indexOf("id: 'custom-' + (customIndex + 1)")).toBeGreaterThan(last);
+    expect(plugin).toContain('customIndex < 5');
+    expect(plugin).toContain('slice(0, 5)');
+    expect(plugin).toContain('custom: true');
+
+    expect(plugin).toContain("url: 'https://space.snapmaker.com/'");
+    expect(plugin).toContain("url: 'https://space.snapmaker.cn/lab'");
     expect(plugin).toContain("url: 'https://forum.snapmaker.com/'");
-    expect(plugin).toContain('MakerWorld');
-    expect(plugin).toContain('MakerLab');
-    expect(plugin).toContain('Snapmaker 论坛');
+    expect(plugin).toContain('label: \'Snapmaker Space\'');
+    expect(plugin).toContain('自定义 ');
+    expect(plugin).toContain('model-lab-orca:custom-tabs');
+    // MakerWorld / MakerLab 因法律风险移除，源码中不应再出现
+    expect(plugin).not.toContain('makerworld');
+    expect(plugin).not.toContain('MakerWorld');
+    expect(plugin).not.toContain('MakerLab');
+    // 外部 / 自定义页面统一底栏：作者、协议、仓库
+    expect(plugin).toContain('model-lab-orca-footer');
+    expect(plugin).toContain('开发者 ');
+    expect(plugin).toContain('GPL-2.0');
+    expect(plugin).toContain('https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin');
+    expect(plugin).toContain('footerEl.classList.toggle');
     // 预留槽位与标签高度不变
     expect(plugin).toContain('reservedSlots: 3');
     expect(plugin).toContain('tabHeight: 47');
@@ -73,20 +92,25 @@ describe('Orca 插件资源（beta.14 纯原生 WebView2，六标签）', () => 
   it('/open 只允许白名单站点，代理提供原生 helper 接口', () => {
     const proxy = readPluginFile('local-proxy.mjs');
     for (const host of [
+      'space.snapmaker.com',
       'space.snapmaker.cn',
       'forum.snapmaker.com',
       '3d.hunyuan.tencent.com',
-      'makerworld.com.cn',
-      'hyper3d.ai',
-      'www.meshy.ai',
+      'github.com',
     ]) {
       expect(proxy).toContain(`'${host}'`);
     }
+    // 已移除站点的白名单条目不再保留
+    expect(proxy).not.toContain('makerworld.com.cn');
+    expect(proxy).not.toContain('hyper3d.ai');
+    expect(proxy).not.toContain('www.meshy.ai');
     expect(proxy).toContain("req.url === '/open'");
     expect(proxy).toContain("req.url === '/native/open'");
     expect(proxy).toContain("req.url === '/native/hide'");
     expect(proxy).toContain("req.url === '/native/seed'");
     expect(proxy).toContain('validateAppUrl');
+    expect(proxy).toContain('validateCustomUrl');
+    expect(proxy).toContain("payload.target === 'custom'");
     expect(proxy).toContain('ensureNativeHost');
     expect(proxy).toContain('respondWhenNativeReady');
   });
@@ -100,6 +124,10 @@ describe('Orca 插件资源（beta.14 纯原生 WebView2，六标签）', () => 
     expect(native).toContain('appController');
     expect(native).toContain('extController');
     expect(native).toContain('DownloadStarting');
+    // 顶栏对齐 64 CSS px；外部 controller 底部让出 24 CSS px 统一底栏
+    expect(native).toContain('const double TopChromeCss = 64.0');
+    expect(native).toContain('const double FooterCss = 24.0');
+    expect(native).toContain('CalcBounds(bool reserveFooter)');
 
     const core = readFileSync(
       new URL('../orca-plugin/native/Microsoft.Web.WebView2.Core.dll', import.meta.url)

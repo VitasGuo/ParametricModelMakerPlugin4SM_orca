@@ -59,8 +59,10 @@ class ModelLabNativeHost
     const uint SWP_SHOWWINDOW = 0x0040;
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
-    const double TopChromeCss = 66.0;
+    const double TopChromeCss = 64.0;
     const double SidebarCss = 262.0;
+    // 外部页面底部让出插件统一底栏（24 CSS px）；App 页用自带底栏，不额外让位
+    const double FooterCss = 24.0;
 
     static IntPtr orcaHwnd;
     static CoreWebView2Controller appController;
@@ -182,7 +184,7 @@ class ModelLabNativeHost
         var env = await CoreWebView2Environment.CreateAsync(null, profile);
         var controller = await env.CreateCoreWebView2ControllerAsync(orcaHwnd);
         controller.IsVisible = false;
-        controller.Bounds = CalcBounds();
+        controller.Bounds = CalcBounds(tag == "external");
         AttachEvents(controller, tag);
         Log("controller " + tag + " created");
         return controller;
@@ -430,23 +432,25 @@ class ModelLabNativeHost
         Application.Exit();
     }
 
-    static Rectangle CalcBounds()
+    static Rectangle CalcBounds(bool reserveFooter)
     {
         RECT r;
         GetClientRect(orcaHwnd, out r);
         uint dpi = GetDpiForWindow(orcaHwnd);
         int top = (int)Math.Round(TopChromeCss * dpi / 96.0);
         int sidebar = (int)Math.Round(SidebarCss * dpi / 96.0);
+        int footer = reserveFooter ? (int)Math.Round(FooterCss * dpi / 96.0) : 0;
         int w = Math.Max(200, r.Right - sidebar);
-        int h = Math.Max(200, r.Bottom - top);
+        int h = Math.Max(200, r.Bottom - top - footer);
         return new Rectangle(sidebar, top, w, h);
     }
 
     static void ApplyBounds()
     {
-        var b = CalcBounds();
-        try { if (appController != null) appController.Bounds = b; } catch (Exception ex) { lastError = "app bounds: " + ex.Message; }
-        try { if (extController != null) extController.Bounds = b; } catch (Exception ex) { lastError = "external bounds: " + ex.Message; }
+        var appBounds = CalcBounds(false);
+        var extBounds = CalcBounds(true);
+        try { if (appController != null) appController.Bounds = appBounds; } catch (Exception ex) { lastError = "app bounds: " + ex.Message; }
+        try { if (extController != null) extController.Bounds = extBounds; } catch (Exception ex) { lastError = "external bounds: " + ex.Message; }
     }
 
     static HashSet<IntPtr> GetChildHandles()
