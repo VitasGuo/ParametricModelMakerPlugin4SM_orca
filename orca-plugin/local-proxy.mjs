@@ -11,6 +11,7 @@
 
 import http from 'node:http';
 import https from 'node:https';
+import { spawn } from 'node:child_process';
 
 const PORT = Number(process.env.MODEL_LAB_PROXY_PORT || 17329);
 const HOST = '127.0.0.1';
@@ -23,6 +24,14 @@ const ALLOWED_HOSTS = new Set([
   'open.bigmodel.cn',
   'api.openai.com',
   'api.anthropic.com',
+]);
+/** /open 只允许打开这些外部生 3D 站点，避免变成任意 URL 启动器。 */
+const OPEN_HOSTS = new Set([
+  'space.snapmaker.cn',
+  '3d.hunyuan.tencent.com',
+  'makerworld.com.cn',
+  'hyper3d.ai',
+  'www.meshy.ai',
 ]);
 
 const CORS = {
@@ -40,6 +49,47 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'GET' && req.url === '/health') {
     json(res, 200, { ok: true, service: 'model-lab-proxy' });
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/open') {
+    readSmallBody(req, res, (text) => {
+      let payload;
+      try {
+        payload = JSON.parse(text || '{}');
+      } catch {
+        json(res, 400, { error: 'Invalid JSON' });
+        return;
+      }
+      const raw = payload && typeof payload.url === 'string' ? payload.url : '';
+      let target;
+      try {
+        target = new URL(raw);
+      } catch {
+        json(res, 400, { error: 'Invalid url' });
+        return;
+      }
+      if (
+        target.protocol !== 'https:' ||
+        !OPEN_HOSTS.has(target.hostname) ||
+        target.username ||
+        target.password ||
+        (target.port && target.port !== '443')
+      ) {
+        json(res, 403, { error: `URL not allowed: ${target.href}` });
+        return;
+      }
+      const explorer = `${process.env.SystemRoot || 'C:\\Windows'}\\explorer.exe`;
+      try {
+        const child = spawn(explorer, [target.href], { detached: true, stdio: 'ignore' });
+        // explorer 可能异步报错；监听避免未捕获 'error' 拖垮代理
+        child.on('error', () => {});
+        child.unref();
+        console.log(`[open] ${target.href}`);
+        json(res, 200, { ok: true });
+      } catch (error) {
+        json(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      }
+    });
     return;
   }
   if (req.method !== 'POST' || req.url !== '/proxy') {
@@ -139,6 +189,28 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Model Lab proxy listening on http://${HOST}:${PORT}/proxy`);
 });
+
+/** 读取 /open 的小请求体（16KB 上限）。 */
+function readSmallBody(req, res, done) {
+  const chunks = [];
+  let size = 0;
+  let tooLarge = false;
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size > 16_384) {
+      tooLarge = true;
+      return;
+    }
+    chunks.push(chunk);
+  });
+  req.on('end', () => {
+    if (tooLarge) {
+      json(res, 413, { error: 'Request too large' });
+      return;
+    }
+    done(Buffer.concat(chunks).toString('utf8'));
+  });
+}
 
 function json(res, status, value) {
   const body = Buffer.from(JSON.stringify(value));

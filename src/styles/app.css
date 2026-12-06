@@ -331,6 +331,182 @@ button {
   font-weight: 600;
 }
 
+/* ---------------- external AI 3D tools ---------------- */
+
+/* 外部工具需要横向空间：切到此模式时隐藏左右面板，中心区占满整行。 */
+.main.external-mode {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.main.external-mode > .panel-left,
+.main.external-mode > .panel-right {
+  display: none;
+}
+
+.external-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--panel);
+}
+
+.external-pane.hidden {
+  display: none;
+}
+
+.external-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex: 0 0 auto;
+}
+
+.external-title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.external-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.external-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-soft);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.external-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+
+.external-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.external-tab:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.external-tab.active {
+  background: var(--panel-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.external-cookie-hint {
+  color: var(--muted-2);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.external-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #fff;
+}
+
+.external-frame-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.external-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.external-float-note {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(13, 17, 23, 0.88);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.external-blocked {
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(600px 320px at 50% 0%, rgba(74, 158, 255, 0.12), transparent 65%),
+    var(--bg);
+}
+
+.external-card {
+  max-width: 480px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  border-radius: 12px;
+  padding: 22px;
+  box-shadow: var(--shadow);
+}
+
+.external-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.external-card p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.external-card-reason {
+  color: var(--warn) !important;
+}
+
+.external-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .panel {
   display: flex;
   flex-direction: column;
@@ -1776,6 +1952,10 @@ button {
     display: none;
   }
 
+  .external-cookie-hint {
+    display: none;
+  }
+
   /* 窄面板优先保证操作按钮完整可见：品牌只留图标，项目名可收缩，徽章省略 */
   .brand > span {
     display: none;
@@ -1808,6 +1988,11 @@ button {
   .main {
     grid-template-columns: 1fr;
     grid-template-rows: 56vh auto auto;
+  }
+
+  /* 外部工具页没有左右面板，用固定视口高度保证 iframe 有可用空间 */
+  .main.external-mode {
+    grid-template-rows: 72vh;
   }
 
   .panel-left {

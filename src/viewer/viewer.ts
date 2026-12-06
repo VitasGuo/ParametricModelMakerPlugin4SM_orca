@@ -21,7 +21,7 @@ export class Viewer {
   private grid: THREE.GridHelper | null = null;
   private readonly resizeObserver: ResizeObserver;
   private wireframe = false;
-  private rafId: number | null = null;
+  private renderQueued = false;
   private visible = true;
 
   constructor(private readonly container: HTMLElement) {
@@ -30,7 +30,8 @@ export class Viewer {
       alpha: true,
       preserveDrawingBuffer: true,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // 1.5 倍像素比在观感与 GPU 占用之间折中；Orca 嵌入环境 DPR 1.25 不受影响
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setClearColor(0x0d1117, 0);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -43,9 +44,10 @@ export class Viewer {
     this.camera.position.set(180, -220, 160);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
+    // 按需渲染：只在相机变化时画一帧，不再常驻 rAF 空转
+    this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
+    this.controls.addEventListener('change', this.requestRender);
 
     const ambient = new THREE.AmbientLight(0xffffff, 1.6);
     const key = new THREE.DirectionalLight(0xffffff, 2.4);
@@ -58,7 +60,7 @@ export class Viewer {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
-    this.startLoop();
+    this.requestRender();
   }
 
   /** 加载二进制 STL。 */
@@ -84,6 +86,7 @@ export class Viewer {
     const size = new THREE.Vector3();
     geometry.boundingBox?.getSize(size);
     this.setGrid(Math.max(100, Math.ceil(Math.max(size.x, size.y) * 2 / 50) * 50));
+    this.requestRender();
   }
 
   clearModel(): void {
@@ -98,6 +101,7 @@ export class Viewer {
     this.wireframe = on;
     const material = this.mesh?.material;
     if (material instanceof THREE.MeshStandardMaterial) material.wireframe = on;
+    this.requestRender();
   }
 
   /** 切到标准视角。 */
@@ -115,7 +119,7 @@ export class Viewer {
     this.camera.far = Math.max(10_000, radius * 200);
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.requestRender();
   }
 
   /** 当前视图截图（PNG dataURL）。 */
@@ -201,6 +205,7 @@ export class Viewer {
     if (Array.isArray(material)) material.forEach((m) => m.dispose());
     else material.dispose();
     this.mesh = null;
+    this.requestRender();
   }
 
   private resize(): void {
@@ -209,40 +214,31 @@ export class Viewer {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.requestRender();
   }
 
-  /** 源码页签遮挡预览时暂停渲染循环；恢复可见时重启。 */
+  /** 源码页签 / 外部工具遮挡预览时不再绘制；恢复可见时补一帧。 */
   setVisible(visible: boolean): void {
     if (this.visible === visible) return;
     this.visible = visible;
     if (visible) {
       this.resize();
-      this.startLoop();
-    } else {
-      this.stopLoop();
+      this.requestRender();
     }
   }
 
-  private startLoop(): void {
-    if (this.rafId !== null) return;
-    this.rafId = requestAnimationFrame(this.animate);
-  }
-
-  private stopLoop(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-  }
-
-  private animate = (): void => {
-    this.rafId = requestAnimationFrame(this.animate);
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+  /** 合并同一帧内的多次渲染请求，静态模型没有交互时不产生 GPU 负载。 */
+  private requestRender = (): void => {
+    if (!this.visible || this.renderQueued) return;
+    this.renderQueued = true;
+    requestAnimationFrame(() => {
+      this.renderQueued = false;
+      if (!this.visible) return;
+      this.renderer.render(this.scene, this.camera);
+    });
   };
 
   dispose(): void {
-    this.stopLoop();
     this.resizeObserver.disconnect();
     this.clearMesh();
     this.controls.dispose();

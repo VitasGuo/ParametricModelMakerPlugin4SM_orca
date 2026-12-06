@@ -43,6 +43,7 @@ if (-not (Test-Admin)) {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Dist = Join-Path $RepoRoot 'dist'
 $PluginSrc = Join-Path $PSScriptRoot 'plugin.js'
+$SwSrc = Join-Path $PSScriptRoot 'model-lab-sw.js'
 $ProxySrc = Join-Path $PSScriptRoot 'local-proxy.mjs'
 $Marker = '<script src="/web/flutter_web/model-lab/plugin.js"></script>'
 $OldMarker = '<script src="/web/model-lab/plugin.js"></script>'
@@ -55,6 +56,9 @@ Write-Host ''
 
 if (-not (Test-Path $PluginSrc)) {
   throw "缺少 plugin.js：$PluginSrc"
+}
+if (-not (Test-Path $SwSrc)) {
+  throw "缺少 model-lab-sw.js：$SwSrc"
 }
 if (-not (Test-Path $ProxySrc)) {
   throw "缺少 local-proxy.mjs：$ProxySrc"
@@ -116,6 +120,7 @@ if (Test-Path $Dest) { Remove-Item $Dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 Copy-Item -Path (Join-Path $Dist '*') -Destination $Dest -Recurse -Force
 Copy-Item $PluginSrc (Join-Path $Dest 'plugin.js') -Force
+Copy-Item $SwSrc (Join-Path $Dest 'model-lab-sw.js') -Force
 if ((Test-Path $OldDest) -and ($OldDest -ne $Dest)) {
   Remove-Item $OldDest -Recurse -Force
 }
@@ -154,13 +159,14 @@ if ($changed) {
 Write-Host '[6/6] 校验安装结果...' -ForegroundColor White
 $ok = (Test-Path (Join-Path $Dest 'index.html')) -and
       (Test-Path (Join-Path $Dest 'plugin.js')) -and
+      (Test-Path (Join-Path $Dest 'model-lab-sw.js')) -and
       ([System.IO.File]::ReadAllText($Index, [System.Text.Encoding]::UTF8).Contains($Marker))
 if (-not $ok) { throw '校验失败，请检查文件权限。' }
 Write-Host '  校验通过。' -ForegroundColor Green
 
 Write-Host ''
 Write-Host '安装完成。' -ForegroundColor Green
-Write-Host '打开 Snapmaker Orca，点击左侧栏的「AI 参数化模型」。' -ForegroundColor White
+Write-Host '打开 Snapmaker Orca，点击左侧栏的「AI 参数化模型」「Snapmaker Lab」或「腾讯混元 3D」。' -ForegroundColor White
 Write-Host "卸载：powershell -ExecutionPolicy Bypass -File `"$PSScriptRoot\uninstall.ps1`"" -ForegroundColor DarkGray
 Write-Host ''
 

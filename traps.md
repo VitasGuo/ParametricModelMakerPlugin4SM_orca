@@ -5,6 +5,128 @@
 
 ---
 
+## #52 Orca 内刷新丢 API Key / 项目 / 登录：credentialless iframe 是临时存储；只给文档补 COEP 还不行 ✅ 已修
+
+**现象**
+- Orca 内使用工作台，刷新后 API Key、项目、历史全部消失，AI 需要重新配置。
+- Snapmaker Lab / 腾讯混元 3D 内嵌登录后，刷新 Orca 立即退出登录。
+- 给应用文档补 `COEP: credentialless`、去掉 iframe `credentialless` 后存储恢复，
+  但 OpenSCAD 报「引擎异常：Worker 加载失败」，`worker.onerror` 只有 `isTrusted`，
+  没有 message / filename / lineno。
+
+**根因**
+1. Chromium 规范里 `credentialless` iframe 是「新的临时网络 / 存储 / cookie 上下文」，
+   文档 reload 后之前的 cookie 与 localStorage 都不可用。Orca 主页面强制
+   `COEP: credentialless`，嵌套 iframe 必须 credentialless（traps #10），
+   所以应用 iframe 的 localStorage 一直被丢。
+2. COEP 不只检查文档，也检查 dedicated Worker 脚本的响应。只给导航文档补 COEP 时，
+   Worker 脚本响应仍没有 COEP，`new Worker(..., {type:'module'})` 静默失败。
+3. 第三方站点响应头不受我们控制，同源 SW 也无法改写，所以外部 iframe 只能继续
+   credentialless，登录无法跨刷新保留——这是规范限制，不是实现 bug。
+
+**解决方案**
+- 新增 `orca-plugin/model-lab-sw.js`，scope `/web/flutter_web/model-lab/`：
+  对 `mode: navigate` 以及 `destination: worker / sharedworker / script` 的请求
+  fetch 后补 `Cross-Origin-Embedder-Policy: credentialless`。
+- `orca-plugin/plugin.js`：应用 iframe 不再设置 credentialless；boot 时注册 SW，
+  等新 SW **activated** 后才设置 src（更新场景必须等 installing/waiting，
+  旧 active 直接放行仍会按旧 SW 加载）；注册失败回退 credentialless。
+- 外部 iframe 保持 credentialless；面板加「在浏览器打开」；`local-proxy.mjs`
+  新增 `POST /open`（https + 域名白名单，`explorer.exe` 调系统浏览器），
+  插件与工作台外部工具页都优先走它，持久登录。
+- 验证：mock COEP 页面中 app iframe 无 credentialless、localStorage 跨 reload 保留；
+  「高足碗」编译 173 ms / 942 面；外部 iframe 仍带 credentialless。
+
+---
+
+## #53 工作台待机也卡：Viewer 常驻 rAF + damping 每帧重绘 ✅ 已修
+
+**现象**
+Orca 内切到 3D 预览后即使不操作，机器占用偏高、切换标签发卡；
+再打开外部 WebGL 页面（Lab / 混元）更明显。
+
+**根因**
+`src/viewer/viewer.ts` 的 `animate` 每帧 `requestAnimationFrame` +
+`controls.update()` + `renderer.render()`；OrbitControls 开了 damping，
+必须持续刷帧，静态模型也全速渲染。插件此前还会同时保留多个重型外部 iframe。
+
+**解决方案**
+- Viewer 改按需渲染：`controls.addEventListener('change', requestRender)`；
+  `requestRender` 合并同一帧内的多次请求；移除 damping 与常驻 rAF；
+  `pixelRatio` 上限从 2 降到 1.5（Orca DPR 1.25 不受影响）。
+- 工作台外部工具页 `hide()` 时清空 stage；插件同一时间只保留一个外部 iframe，
+  切回应用标签时保留当前外部页，切到另一个外部标签才释放旧页。
+- 验证：高足碗在嵌入环境与独立页面均正常渲染，视图切换/旋转正常。
+
+---
+
+## #51 headless `--virtual-time-budget` 截图把外部 iframe 判成空白（需真实等待）✅ 已规避
+
+**现象**
+验证腾讯混元 3D 标签时，用 Edge headless
+`--screenshot --virtual-time-budget=15000 http://127.0.0.1:31003/mock?auto=hunyuan`
+截出来的右侧 iframe 是纯白空白，误以为混元页面在 COEP 下被拒绝；
+换成浏览器自动化**真实等待 15 秒**后再截图，iframe 完整显示
+「欢迎来到腾讯混元 3D / 登录」页。另外本机 Chrome headless 的 `--screenshot`
+直接不产出文件（无报错），Edge 正常。
+
+**根因**
+`--virtual-time-budget` 只快进页面定时器，不会等待跨域 iframe 的真实网络请求与渲染；
+截图在外部页面加载完成之前就执行了。Chrome headless 的截图失败则是独立的环境问题。
+
+**解决方案**
+外部 iframe 的可视验证一律用真实等待（10~15 秒）的浏览器自动化或 CDP 截图；
+headless virtual-time 的空白结果只能记为"未证实"，不能判定站点拒绝嵌入。
+本机截图优先用 Edge headless，Chrome headless 只用来 `--dump-dom` 做结构检查。
+
+---
+
+## #50 插件多标签重构后容器和面板都在、标签按钮为 0：漏了 appendChild ✅ 已修
+
+**现象**
+把 Orca 插件从单标签改成双标签（AI 参数化模型 + Snapmaker Lab）后，
+浏览器截图里左栏「看起来」有两个标签，点击也能打开面板；但用 Chrome headless
+`--dump-dom` 检查全新 mock 页面时，`#model-lab-orca-tabs` 存在却是空的，
+`document.querySelectorAll('.ml-orca-tab').length === 0`——标签按钮根本没进 DOM。
+更早的自动化截图之所以显示标签，是因为验证 agent 手动注入了标签按钮，掩盖了问题。
+
+**根因**
+`orca-plugin/plugin.js` 的 `createUi()` 在 `CONFIG.tabs.forEach` 里创建了 `tab` 按钮并绑定
+点击事件，但漏了 `container.appendChild(tab)`；`panel` 直接 append 到 `body`，所以
+style、两个 panel、两个 iframe 都正常存在，唯独标签容器为空。视觉验证容易被
+"面板能打开"误导，必须检查按钮父节点的子元素。
+
+**解决方案**
+在 `tab.innerHTML` 之后补 `container.appendChild(tab)`。
+验证改为确定性检查：Chrome headless `--dump-dom` 统计 `.ml-orca-tab` 必须为 2，
+且 y=359 / 406、262×47；不要只用截图判断，测试脚本手动注入 DOM 会产生假阳性。
+
+---
+
+## #49 外部生 3D 站点嵌入能力实测：MakerWorld 明确拒绝、Hyper3D 跨域 DOM 不可读 ✅ 已按站点分级
+
+**现象**
+把四个外部「文字 / 图片 → 3D」工具接进中心「外部生 3D」页，需要判断哪些能 iframe 内嵌。
+实测（curl 响应头 + 浏览器截图）：
+- 腾讯混元 3D：200，无 `X-Frame-Options` / CSP `frame-ancestors`；截图确认 iframe 显示登录页。
+- MakerWorld MakerLab：403（Cloudflare 挑战）+ `X-Frame-Options: SAMEORIGIN`，无法内嵌。
+- Hyper3D Rodin：200，响应头无拒绝；浏览器自动化读 iframe 的 `contentDocument.body`
+  为 null 且 `innerText` 为空，但截图可见 Rodin 工作台——**跨域 iframe 的 DOM 本来不可读**。
+- Meshy：`www.meshy.ai` 与裸域名、IPv4 均超时，当前网络不可达，无法确认。
+
+**根因**
+不同站点对 iframe 的策略不同；用 `contentDocument.body === null` 判断"页面没渲染"是错的，
+跨域 iframe 永远读不到 DOM，只能以截图 / 像素为准。
+
+**解决方案**
+`src/core/external-tools.ts` 用 `embed: 'yes' | 'no' | 'unknown'` 分级：
+hunyuan / hyper3d → `yes` 直接内嵌；makerworld → `no` 展示说明卡片 + 在浏览器中打开 / 复制链接；
+meshy → `unknown` 尝试内嵌并叠加浏览器打开提示。
+`src/ui/external-tools.ts` 只在宿主 iframe 内（`window.self !== window.top`）加 `credentialless`，
+满足 Orca 的 COEP；独立网页不加，保留第三方 Cookie 登录态。
+
+---
+
 ## #48 Orca 2.4.2 登录后左侧出现第 4 个原生标签「打印历史」，overlay 标签 312px 与其重叠 ✅ 已修
 
 **现象**

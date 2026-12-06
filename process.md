@@ -5,7 +5,154 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.8.0-beta.5（适配 Orca 2.4.2 四标签布局）
+## 当前版本：v0.8.0-beta.9（Orca 内存储持久化 + 渲染性能）
+
+### v0.8.0-beta.9 已完成
+
+用户反馈：Snapmaker Lab / 混元 3D 需要登录，但整个页面一刷新登录就掉；
+我们的 AI API 配置也有同样问题；并且页面经常卡。
+
+**1. 根因：credentialless iframe 是临时存储（traps #52）**
+
+Orca 主页面强制 `COEP: credentialless`，插件原先给所有 iframe 加 `credentialless`。
+Chromium 规范中 credentialless iframe 是「空 cookie / 临时 storage」上下文，
+localStorage 在刷新后必然丢失——API Key、项目、历史、外部站点登录都会掉。
+这不是第三方 Cookie 策略，而是 credentialless 本身的语义。
+
+**2. 应用 iframe：同源 SW 补 COEP，去掉 credentialless**
+
+- 新增 `orca-plugin/model-lab-sw.js`：只给 `/web/flutter_web/model-lab/` 范围内的
+  导航文档、Worker 脚本（`destination: worker/sharedworker`）和普通脚本补
+  `Cross-Origin-Embedder-Policy: credentialless`。
+- `plugin.js`：应用 iframe 不再设置 credentialless；启动时注册 SW，并等新 SW
+  **activated** 后才加载应用（更新场景要等新版本激活，不能直接用旧 active）；
+  注册失败回退 credentialless。
+- **关键坑**：只给文档补 COEP 不够，Worker 脚本响应也必须带 COEP，否则
+  `new Worker(..., {type:'module'})` 静默失败（error 事件无 message），
+  表现为「OpenSCAD 引擎异常：Worker 加载失败」。SW 现在覆盖 script/worker。
+- 效果：应用 iframe 是普通同源上下文，localStorage / IndexedDB 正常持久化。
+
+**3. 外部站点：内嵌预览保留，登录仅本次会话；持久登录走系统浏览器**
+
+外部站点响应头不受我们控制，只能 credentialless，登录无法跨刷新保留——
+这是当前架构的硬限制，已向用户说明。落地：
+- 外部标签面板顶部新增说明条 +「在浏览器打开」按钮；
+- `local-proxy.mjs` 新增 `POST /open`：只接受 https + 白名单主机
+  （Snapmaker Lab / 混元 / MakerWorld / Hyper3D / Meshy），用系统默认浏览器打开；
+- 插件与工作台外部工具页都优先走 `/open`，代理未运行时回退 `window.open`；
+- 工作台外部工具页离开时清空 iframe（释放 WebGL）；插件同一时间只保留一个外部
+  iframe，切到另一个外部标签才释放上一个，切回应用标签保留当前外部页（本次会话内
+  来回切换不掉登录）。
+
+**4. 性能：3D 预览按需渲染 + 释放后台页面**
+
+- `src/viewer/viewer.ts`：删除常驻 rAF 循环与 damping；OrbitControls `change`
+  触发 `requestRender`，同一帧合并一次绘制；静态模型不再持续占用 GPU。
+- 像素比上限 2 → 1.5（Orca DPR 1.25 不受影响）。
+- 外部工具页 hide 时清空 stage；插件切外部标签时释放旧 iframe。
+
+**验证**
+- `node --check` plugin.js / model-lab-sw.js / local-proxy.mjs ✓
+- mock 宿主 `COEP: credentialless` + 真实 app：
+  - SW active；应用 iframe 无 credentialless；外部 iframe 仍 credentialless ✓
+  - localStorage 写入后 reload iframe 仍保留 ✓
+  - 载入「高足碗」范例：编译 173 ms，模型 120×120×84 mm / 79.72 cm³ / 942 面，
+    无 Worker 加载失败 ✓
+  - 外部标签：Lab → 混元 时 Lab src 变 about:blank；混元 → 应用 → 混元 不重新加载 ✓
+  - 工作台外部工具页切回 3D 预览后 iframe 从 DOM 移除 ✓
+- 独立页面 5173：载入范例编译 159 ms，3D 模型正常，视图切换正常 ✓
+- `/open`：非法 JSON 400、非白名单 403、http / 域名伪装 / 非 443 端口 403 ✓
+- `npm run typecheck` ✓、25 个测试文件 / **186 项** ✓（新增 `tests/orca-plugin.test.ts` 4 项）、
+  `npm run build` ✓（dist 已含 beta.9，版本先于构建更新）；
+  `install.ps1` Parser 校验通过且保持 UTF-8 BOM
+
+### v0.8.0-beta.8 已完成
+
+用户要求：腾讯混元 3D 生成网页作为第三个插件标签；同时把新增标签整体下移
+两三个标签高度，给官网后续新增原生标签留空间，避免再次重叠。
+
+- `orca-plugin/plugin.js`：
+  - 新增 `CONFIG.nativeTabsBottom = 359` 与 `CONFIG.reservedSlots = 3`；
+    `TAB_TOP = 359 + 3 × 47 = 500`，三个插件标签位于 **500 / 547 / 594**，
+    在原生标签（171~359）与插件标签之间留出 141px 空槽
+  - 第三个标签 `hunyuan-3d`：腾讯混元 3D，外部 iframe 加载
+    `https://3d.hunyuan.tencent.com/studio/creation/model/high`，
+    魔棒星芒图标；与前两个标签一样懒加载、互斥切换、再次点击关闭
+  - 文件头注释、`orca-plugin/README.md` 关键实现表、`install.ps1` 完成提示同步
+- 版本 0.8.0-beta.8（版本先于构建更新）
+
+**验证**：
+- `node --check orca-plugin/plugin.js` ✓
+- Chrome headless `--dump-dom`：全新 mock 页面自动生成 3 个 `.ml-orca-tab`
+  （AI 参数化模型 / Snapmaker Lab / 腾讯混元 3D）及三个独立 panel ✓
+- mock 宿主带 `COEP: credentialless`，浏览器实测：标签 y=500 / 547 / 594、
+  间距 47；点腾讯混元 3D 后 iframe 真实显示官方登录欢迎页
+  （欢迎来到腾讯混元 3D / 登录按钮）✓；三标签互斥切换、再次点击关闭 ✓
+- 踩坑：headless `--virtual-time-budget` 截图会在外部 iframe 网络加载前完成，
+  显示纯白空白；真实等待 15 秒后才看到登录页（traps #51）
+- `npm run typecheck` ✓、24 个测试文件 / **182 项** ✓、
+  `npm run build` ✓（dist 已含 beta.8，版本先于构建更新）；
+  `install.ps1` Parser 校验通过且保持 UTF-8 BOM
+
+### v0.8.0-beta.7 已完成
+
+用户提出把 Snapmaker 官方 Lab（`https://space.snapmaker.cn/lab`）做成 Orca 主页
+左栏原生标签下方的新标签。插件从「单标签」重构为「多标签」：
+
+- `orca-plugin/plugin.js`：`CONFIG.tabs` 数组定义两个标签——
+  「AI 参数化模型」（同源 `/web/flutter_web/model-lab/index.html`）与
+  「Snapmaker Lab」（外部 `https://space.snapmaker.cn/lab`）；
+  `#model-lab-orca-tabs` 纵向容器，标签均 262×47，分别位于 y=359 / 406；
+  每个标签独立懒加载 iframe 面板，同一时间只开一个；再次点当前标签关闭；
+  点击标签/面板之外（如 Orca 原生标签）关闭；两个 iframe 都带 `credentialless` 通过 COEP
+- 修复重构时漏 `container.appendChild(tab)` 的 bug（traps #50）：
+  headless DOM dump 发现容器与面板已建、标签按钮数为 0；此前截图看似正常，
+  是因为验证脚本手动注入了标签，掩盖了真实问题
+- `orca-plugin/install.ps1` 完成提示、`orca-plugin/README.md` 的关键实现表与已知限制同步；
+  版本 0.8.0-beta.7（版本先于构建更新）
+
+**验证**：
+- `node --check orca-plugin/plugin.js` ✓
+- Chrome headless `--dump-dom`（全新 mock 页面）：自动生成 2 个 `.ml-orca-tab`，
+  文本为「AI 参数化模型」/「Snapmaker Lab」，y=359 / 406、262×47 ✓
+- mock 宿主带 `COEP: credentialless`，浏览器实测：点击 Snapmaker Lab 后 iframe 显示
+  官方页面（snapmaker Lab Beta / 今天想一起创作些什么呢？ / 彩色透光浮雕 / 登录）；
+  两个标签互斥切换、再次点击关闭 ✓
+- `npm run typecheck` ✓、24 个测试文件 / **182 项** ✓、
+  `npm run build` ✓（dist 已含 beta.7，版本先于构建更新）
+- `install.ps1` 用 PowerShell Parser 校验通过（UTF-8 BOM 保持）
+
+### v0.8.0-beta.6 已完成
+
+用户提出不必重复造轮子：保留自有 AI 参数化建模页面，同时把现成的
+文生 / 图生 3D 网页集成进来，先解决「可用性」问题。按「外部网页分级接入」落地：
+
+- `src/core/external-tools.ts`（新增）：四个工具的数据清单——
+  腾讯混元 3D / MakerWorld MakerLab / Hyper3D Rodin / Meshy；
+  `embed: 'yes' | 'no' | 'unknown'` 分级记录 iframe 嵌入能力（实测见 traps #49）
+- `src/ui/external-tools.ts`（新增）：「外部 AI 生 3D 工具」页——
+  横向工具标签、刷新、全屏、在浏览器中打开、返回建模；
+  可嵌站点懒加载 iframe（只保留当前一个，避免四个 WebGL 页面同时吃内存/GPU）；
+  禁止嵌入站点（MakerWorld）显示说明卡片 + 浏览器打开 / 复制链接；
+  未知站点（Meshy）尝试内嵌并叠加浏览器打开提示；
+  仅在宿主 iframe 内加 `credentialless`（Orca COEP），独立网页保留 Cookie 登录态
+- `src/ui/app.ts`：中心区新增第三个标签「外部生 3D」；进入后隐藏左右聊天/参数面板、
+  中心占满全宽；视图菜单、ribbon、空状态卡片均加入入口；`updateCenterView`
+  统一处理预览 / 源码 / 外部工具三态并暂停被遮挡时的 rAF
+- `src/styles/app.css`：外部工具页头部、标签、iframe 舞台、禁止嵌入卡片；
+  ≤700px 时外部模式用 72vh 保证 iframe 可用高度
+- `src/i18n.ts`：补齐外部工具页与四个站点的中英词条
+- `tests/external-tools.test.ts`（新增 4 项）：清单完整性、id 唯一、https 域名、
+  MakerWorld 禁止嵌入 / Meshy 未知标记
+
+**实测**（dev server 5173，浏览器截图为准）：
+- 腾讯混元 3D iframe 显示「欢迎来到腾讯混元 3D / 登录」页 ✓
+- Hyper3D Rodin iframe 显示 Rodin 工作台 ✓（跨域 DOM 不可读属正常，不能据此判失败）
+- MakerWorld 标签显示禁止嵌入说明卡片，DOM 无 iframe ✓
+- 「返回建模」恢复左聊天 / 中预览 / 右参数三栏 ✓
+
+**验证**：typecheck ✓、24 个测试文件 / 182 项 ✓（新增 4 项）、build ✓
+（版本先于构建更新，dist 已含 beta.6）。
 
 ### v0.8.0-beta.5 已完成
 
@@ -1032,6 +1179,36 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.9（2026-12-06）
+- 修复 Orca 内刷新丢 API Key / 项目 / 登录：应用 iframe 改用同源 SW 补 COEP，
+  不再 credentialless；SW 同时覆盖 Worker 脚本，OpenSCAD 编译恢复（traps #52）
+- 外部站点内嵌登录仍为会话级（规范限制）；面板加「在浏览器打开」，本地代理新增
+  白名单 `/open`，用于持久登录
+- 性能：3D 预览改按需渲染，移除常驻 rAF；外部重型 iframe 在离开/切换时释放（traps #53）
+- 详见顶部 v0.8.0-beta.9 小节
+
+#### v0.8.0-beta.8（2026-12-06）
+- Orca 左栏新增第三个插件标签「腾讯混元 3D」，内嵌官方创作工作台
+- 三个插件标签整体下移 3 个标签高度（预留 3 个槽位），位于 y=500 / 547 / 594，
+  避免官网后续新增原生标签时重叠
+- 新增外部 iframe 渲染验证方法：真实等待 10~15 秒，headless virtual-time 截图
+  可能在网络加载前完成（traps #51）
+- 详见顶部 v0.8.0-beta.8 小节
+
+#### v0.8.0-beta.7（2026-12-06）
+- Orca 左栏新增「Snapmaker Lab」标签：插件改为多标签架构（CONFIG.tabs），
+  两个标签 y=359 / 406，独立懒加载 iframe 面板，互斥切换（traps #50）
+- 修复多标签重构漏 appendChild 导致标签不显示的问题；用 headless DOM dump 兜底验证
+- 版本 0.8.0-beta.7；详见顶部 v0.8.0-beta.7 小节
+
+#### v0.8.0-beta.6（2026-12-05）
+- 新增「外部生 3D」工作区：腾讯混元 3D / MakerWorld MakerLab / Hyper3D Rodin /
+  Meshy 四个外部文生 / 图生 3D 入口；可嵌站点 iframe 内嵌，禁止嵌入站点提供
+  浏览器打开 / 复制链接，支持刷新、全屏、返回建模（traps #49）
+- 中心标签、ribbon、视图菜单与空状态均加入入口；外部模式自动隐藏左右面板
+- 新增 4 项 external-tools 测试，182 项全通过；typecheck / build ✓
+- 详见顶部 v0.8.0-beta.6 小节
 
 #### v0.8.0-beta.5（2026-12-01）
 - 适配 Orca 2.4.2：登录后左侧出现第 4 个原生标签「打印历史」，插件标签

@@ -269,6 +269,38 @@ const en: Record<string, string> = {
   模型名: 'Model name',
   自定义: 'Custom',
 
+  // external AI 3D tools
+  '外部生 3D': 'External 3D',
+  '外部 AI 生 3D 工具': 'External AI 3D tools',
+  '外部生 3D 工具': 'External 3D tools',
+  '混元 / MakerWorld / Hyper3D / Meshy 等外部生 3D 工具':
+    'External 3D tools: Hunyuan / MakerWorld / Hyper3D / Meshy',
+  刷新: 'Refresh',
+  全屏: 'Fullscreen',
+  在浏览器中打开: 'Open in browser',
+  返回建模: 'Back to modeling',
+  复制链接: 'Copy link',
+  链接已复制: 'Link copied',
+  当前环境不支持全屏: 'Fullscreen is not supported in this environment',
+  '第三方页面 · 内嵌登录不会跨刷新保存，需要持久登录请用「在浏览器中打开」':
+    'Third-party page · embedded login does not survive a refresh; use “Open in browser” for a persistent session',
+  '腾讯混元 3D': 'Tencent Hunyuan 3D',
+  '文生 3D / 图生 3D · 腾讯混元 3D 创作工作台':
+    'Text-to-3D / image-to-3D · Tencent Hunyuan 3D studio',
+  'MakerWorld MakerLab': 'MakerWorld MakerLab',
+  '文字 / 图片生成 3D 模型 · 拓竹 MakerWorld 创作实验室':
+    'Text / image to 3D · Bambu Lab MakerWorld MakerLab',
+  'Hyper3D Rodin': 'Hyper3D Rodin',
+  '文字 / 图片生成高精度 3D 模型 · Hyper3D 工作台':
+    'Text / image to high-fidelity 3D · Hyper3D workspace',
+  Meshy: 'Meshy',
+  '文字 / 图片生成 3D 模型 · Meshy 工作台': 'Text / image to 3D · Meshy workspace',
+  '该站点禁止被内嵌（X-Frame-Options: SAMEORIGIN + Cloudflare 校验），请用浏览器打开。':
+    'This site cannot be embedded (X-Frame-Options: SAMEORIGIN + Cloudflare check); open it in your browser.',
+  '该站点在部分网络下不可达，或不允许内嵌；若页面空白请用「在浏览器中打开」。':
+    'This site may be unreachable on some networks or disallow embedding; if the page is blank, use “Open in browser”.',
+  '该站点禁止被内嵌。': 'This site cannot be embedded.',
+
   // bench
   '评测基准…': 'Benchmark…',
   停止: 'Stop',
