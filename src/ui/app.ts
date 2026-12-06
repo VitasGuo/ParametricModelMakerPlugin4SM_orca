@@ -39,7 +39,6 @@ import { openImageImportPanel } from './image-import.js';
 import { openLogsPanel } from './logs.js';
 import { openAboutPanel } from './about.js';
 import { openPartsPanel } from './parts.js';
-import { ExternalToolsPane } from './external-tools.js';
 import { splitMeshParts } from '../core/mesh-parts.js';
 import { toast, confirmBar } from './toast.js';
 
@@ -61,11 +60,8 @@ export class App {
   private readonly codeLog: HTMLElement;
   private readonly previewTab: HTMLButtonElement;
   private readonly codeTab: HTMLButtonElement;
-  private readonly externalTab: HTMLButtonElement;
-  private readonly externalPane: ExternalToolsPane;
   private readonly mainEl: HTMLElement;
 
-  private externalOpen = false;
   private config: WebModelConfig | null = loadConfig();
   private lastOutput: ArrayBuffer | null = null;
   private wireframe = false;
@@ -110,7 +106,6 @@ export class App {
       buildMenu('视图', [
         { label: '3D 预览', action: () => this.showCenter('preview') },
         { label: '源代码', action: () => this.showCenter('code') },
-        { label: '外部生 3D 工具', action: () => this.showCenter('external') },
         'divider',
         { label: '重新编译', action: () => this.store.compileNow() },
         { label: '线框', action: () => this.toggleWireframe() },
@@ -150,9 +145,6 @@ export class App {
       el('span', 'ribbon-sep'),
       el('div', 'ribbon-group', [
         ribbonButton('图片转像素画', '从图片生成像素画', () => this.openImageImport()),
-        ribbonButton('外部生 3D', '混元 / MakerWorld / Hyper3D / Meshy 等外部生 3D 工具', () =>
-          this.showCenter('external')
-        ),
       ]),
       el('span', 'ribbon-sep'),
       el('div', 'ribbon-group', [
@@ -200,13 +192,10 @@ export class App {
 
     this.previewTab = this.centerTab('3D 预览', () => this.showCenter('preview'));
     this.codeTab = this.centerTab('源代码', () => this.showCenter('code'));
-    this.externalTab = this.centerTab('外部生 3D', () => this.showCenter('external'));
-    this.externalPane = new ExternalToolsPane(() => this.showCenter('preview'));
     const center = el('div', 'center', [
-      el('div', 'center-tabs', [this.previewTab, this.codeTab, this.externalTab]),
+      el('div', 'center-tabs', [this.previewTab, this.codeTab]),
       this.viewerEl,
       this.codePane,
-      this.externalPane.root,
     ]);
 
     // ---------- panels ----------
@@ -371,30 +360,21 @@ export class App {
   }
 
   private updateCenterView(state: AppState): void {
-    const external = this.externalOpen;
-    this.previewTab.classList.toggle('active', !external && !state.codeOpen);
-    this.codeTab.classList.toggle('active', !external && state.codeOpen);
-    this.externalTab.classList.toggle('active', external);
-    this.codePane.classList.toggle('hidden', external || !state.codeOpen);
-    this.viewerEl.classList.toggle('pane-hidden', external || state.codeOpen);
-    // 源码页签或外部工具遮挡预览时暂停 rAF 渲染循环，省电省 GPU
-    this.viewer.setVisible(!external && !state.codeOpen);
-    if (!external && state.codeOpen && !this.codeWasOpen) {
+    this.previewTab.classList.toggle('active', !state.codeOpen);
+    this.codeTab.classList.toggle('active', state.codeOpen);
+    this.codePane.classList.toggle('hidden', !state.codeOpen);
+    this.viewerEl.classList.toggle('pane-hidden', state.codeOpen);
+    // 源码页签遮挡预览时暂停渲染，省电省 GPU
+    this.viewer.setVisible(!state.codeOpen);
+    if (state.codeOpen && !this.codeWasOpen) {
       requestAnimationFrame(() => this.editor.requestMeasure());
     }
-    this.codeWasOpen = !external && state.codeOpen;
+    this.codeWasOpen = state.codeOpen;
   }
 
-  /** 中心区域三选一：3D 预览 / 源代码 / 外部生 3D 工具。 */
-  private showCenter(view: 'preview' | 'code' | 'external'): void {
-    this.externalOpen = view === 'external';
-    this.mainEl.classList.toggle('external-mode', this.externalOpen);
-    if (this.externalOpen) {
-      this.externalPane.show();
-    } else {
-      this.externalPane.hide();
-      this.store.setCodeOpen(view === 'code');
-    }
+  /** 中心区域二选一：3D 预览 / 源代码。 */
+  private showCenter(view: 'preview' | 'code'): void {
+    this.store.setCodeOpen(view === 'code');
     this.updateCenterView(this.store.state);
   }
 
@@ -438,7 +418,6 @@ export class App {
       );
     }
     chips.appendChild(button('浏览全部范例', 'chip', () => this.openExamples()));
-    chips.appendChild(button('外部生 3D 工具', 'chip', () => this.showCenter('external')));
     return el('div', 'viewer-empty-card', [
       el('h2', '', ['用一句话生成可打印的模型']),
       el('p', '', [

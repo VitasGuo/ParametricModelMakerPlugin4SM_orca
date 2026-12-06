@@ -5,6 +5,47 @@
 
 ---
 
+## #57 去 iframe 后点击标签 Orca 界面冻结 1~4.5 秒：同步 XHR 等 helper ready ✅ 已修
+
+**现象**
+点击左栏插件标签后，Orca 的 Flutter 界面整段卡住（鼠标无响应），最长约 4.5 秒；
+首次启动 helper 时最明显，之后偶发。
+
+**根因**
+旧 `plugin.js` 用同步 `XMLHttpRequest` 调 `POST /native/open`，目的是保住用户手势
+以便回退 `window.open`。但 `local-proxy.mjs` 的 `respondWhenNativeReady()` 要等
+helper 写入 `ready` 才响应（最长 4500ms）；同步 XHR 期间浏览器渲染主线程被完全阻塞，
+Flutter 页面无法重绘/响应输入。
+
+**解决方案**
+- `orca-plugin/plugin.js`：`/native/open`、`/native/hide`、`/native/seed` 全部改用
+  异步 `fetch`（`requestProxy`），打开期间只给标签加 `aria-busy`，不阻塞界面。
+- 只有 `/open`（系统浏览器兜底）保留同步 XHR：该接口立即返回，且需要用户手势
+  才能回退 `window.open`。
+
+---
+
+## #56 删除 iframe/Service Worker 后旧 SW 仍控制 `/web/flutter_web/model-lab/` ✅ 已修
+
+**现象**
+beta.13 已不再创建 iframe、也不再注册 `model-lab-sw.js`，但 Orca 内该路径的请求
+仍可能显示 `(from ServiceWorker)`，或旧缓存/COEP 补头继续生效；即使手动删掉
+`resources\web\flutter_web\model-lab\model-lab-sw.js`，刷新后依旧。
+
+**根因**
+Service Worker 的 registration 由浏览器 profile 持久保存，**不随源文件删除而消失**；
+旧插件的 scope 是 `/web/flutter_web/model-lab/`，注册脚本 URL 指向已删除的
+`model-lab-sw.js`，浏览器仍会按旧 registration 拦截该 scope 的请求。
+
+**解决方案**
+- `orca-plugin/plugin.js` 启动时调用 `navigator.serviceWorker.getRegistrations()`，
+  对 `scriptURL` 含 `model-lab-sw.js` 或 scope 含 `/web/flutter_web/model-lab/` 的
+  registration 执行 `unregister()`（见 `unregisterLegacyServiceWorkers()`）。
+- `orca-plugin/install.ps1` 在复制新资源后删除目标目录残留的 `model-lab-sw.js`，
+  安装校验额外断言该文件不存在。
+
+---
+
 ## #55 App 也迁原生 WebView2：单 controller 导航会重载丢状态；种子注入/下载/缓存 ✅ 已修
 
 **现象/风险**

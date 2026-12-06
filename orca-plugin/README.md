@@ -1,10 +1,10 @@
-# Snapmaker Orca 插件（AI 参数化模型 + Snapmaker Lab + 腾讯混元 3D）
+# Snapmaker Orca 插件（AI 参数化模型 + Snapmaker Lab + 腾讯混元 3D + MakerWorld + MakerLab）
 
-把 ParametricModelMakerPlugin4SM_orca、Snapmaker 官方 Lab 与腾讯混元 3D 作为三个左侧标签集成进 Snapmaker Orca 的 Flutter Web 界面。
+把 ParametricModelMakerPlugin4SM_orca、Snapmaker 官方 Lab、腾讯混元 3D、MakerWorld 与 MakerLab 作为五个左侧标签集成进 Snapmaker Orca 的 Flutter Web 界面。
 
 > 这不是 Snapmaker 官方插件 API。Orca 的 Flutter 界面是编译后的 canvas，没有 DOM 级扩展点；
-> 本插件通过修改 `resources/web/flutter_web/index.html`，在左侧原生标签下方叠加三个固定定位标签：
-> 「AI 参数化模型」（同源 iframe）、「Snapmaker Lab」与「腾讯混元 3D」（外部 iframe）。
+> 本插件通过修改 `resources/web/flutter_web/index.html`，在左侧原生标签下方叠加五个固定定位标签。
+> 所有页面（包括 App 自身）都由原生 WebView2 helper 承载，不再使用 iframe。
 > 插件标签整体下移 3 个标签高度，为官网后续新增原生标签预留槽位。
 > 安装需要管理员权限，卸载会恢复备份。
 
@@ -22,15 +22,16 @@
 1. 如缺少 `dist/`，自动 `npm install` + `npm run build`
 2. 自动查找 Orca：运行中进程 → 卸载注册表 → 常见安装路径 → 手动输入
 3. 部署本地 AI 代理到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca`，启动并加入开机启动
-4. 备份 `index.html` 为 `index.html.model-lab-backup`，复制静态资源、`plugin.js`
-   与同源 `model-lab-sw.js` 到 `resources\web\flutter_web\model-lab\`；
+4. 备份 `index.html` 为 `index.html.model-lab-backup`，复制静态资源与 `plugin.js`
+   到 `resources\web\flutter_web\model-lab\`；
    复制 WebView2 SDK 并用系统 `csc.exe` 编译原生 WebView2 容器到
    `%LOCALAPPDATA%\ParametricModelMaker4SM_orca\ModelLabNative.exe`
 5. 注入 `<script src="/web/flutter_web/model-lab/plugin.js"></script>`
 6. 校验并重启 Orca
 
 安装完成后左侧栏原生标签下方依次出现 **AI 参数化模型**（英文界面为 **AI Parametric Model**）、
-**Snapmaker Lab**、**腾讯混元 3D**（英文界面为 **Tencent Hunyuan 3D**）三个标签。
+**Snapmaker Lab**、**腾讯混元 3D**（英文界面为 **Tencent Hunyuan 3D**）、**MakerWorld**、
+**MakerLab** 五个标签。
 
 ## 卸载
 
@@ -79,40 +80,38 @@ Hyper3D / Meshy），用于持久登录；只接受 https + 白名单主机，�
 | 左侧栏宽度 | 262 CSS px（截图 327 物理 px / DPR 1.25） |
 | 原生标签底部 | 359 CSS px（Orca 2.4.2 登录后 4 个原生标签：171 + 4 × 47） |
 | 预留槽位 | 3 个标签高度（3 × 47 = 141 CSS px） |
-| 插件标签 top | 500 / 547 / 594 CSS px（即 359 + 141 起，依次 47px） |
+| 插件标签 top | 500 / 547 / 594 / 641 / 688 CSS px（即 359 + 141 起，依次 47px） |
 | 标签高度 | 47 CSS px |
 | 图标左边距 | 42 CSS px；文本左缘 65 CSS px（与 Orca 原生标签对齐） |
-| 标签容器 | `#model-lab-orca-tabs`，纵向排列三个 `.ml-orca-tab` |
-| 面板 | `#model-lab-orca-panel-model-lab` / `-snapmaker-lab` / `-hunyuan-3d`，同一时间只开一个 |
-| iframe 地址 | `/web/flutter_web/model-lab/index.html` / `https://space.snapmaker.cn/lab` / `https://3d.hunyuan.tencent.com/studio/creation/model/high` |
-| 三个标签（默认） | 同一原生 helper 内两个 WebView2 controller：App profile + 外部 profile；切标签只 show/hide，不重载；从顶部工具栏下沿（66 CSS px）开始 |
-| App（回退） | 原生 helper 不可用时用同源 iframe；`model-lab-sw.js` 给文档 / Worker / 脚本补 COEP，localStorage 持久 |
-| 外部站点（回退） | 原生 helper 不可用时用 `credentialless` iframe；登录仅本次 Orca 会话有效 |
-| 原生数据迁移 | 首次 App 原生加载前把本地 `model-lab-web:*` 通过 SW 注入 app profile；CJK 字体需重新上传 |
+| 标签容器 | `#model-lab-orca-tabs`，纵向排列五个 `.ml-orca-tab`，超高时可滚动 |
+| 页面承载 | 全部为原生 WebView2（无 iframe / 无 panel） |
+| 标签地址 | `/web/flutter_web/model-lab/index.html` / `https://space.snapmaker.cn/lab` / `https://3d.hunyuan.tencent.com/studio/creation/model/high` / `https://makerworld.com.cn/zh` / `https://makerworld.com.cn/zh/makerlab?from=navbar` |
+| 五个标签（默认） | 同一原生 helper 内两个 WebView2 controller：App profile + 外部 profile；切标签只 show/hide，不重载；从顶部工具栏下沿（66 CSS px）开始 |
+| helper 不可用 | 插件显示错误卡（重试 / 在浏览器打开），**不回退 iframe** |
+| 原生数据迁移 | 首次 App 原生加载前把本地 `model-lab-web:*` 通过 `/native/seed` 注入 app profile；CJK 字体需重新上传 |
 | 导出 | WebView2 `DownloadStarting` 自动保存到系统「下载」目录 |
 
 **为什么放在 `flutter_web/model-lab`**：Orca 的本地静态服务只映射已知顶层目录
 （`homepage` / `model` / `flutter_web` 等），新增 `web/model-lab` 顶层目录会 404。
 放进已映射的 `flutter_web/` 子目录即可被服务。
 
-**COEP 与存储**：Orca 的主页面响应带 `Cross-Origin-Embedder-Policy: credentialless`，
-嵌套 iframe 必须自行声明 COEP 或使用 `credentialless`。但 Chromium 的 `credentialless`
-iframe 是「空 cookie / 临时存储」上下文，刷新后 localStorage 必然丢失，所以应用 iframe
-不再使用该属性，而是由同源 `model-lab-sw.js` 给 **文档、Worker 脚本和普通脚本**补
-`COEP: credentialless`，这样既能通过 Orca 的 COEP，又能保持正常同源存储。
+**为什么完全不用 iframe / 不用 Service Worker**：Orca 的主页面响应带
+`Cross-Origin-Embedder-Policy: credentialless`，嵌套 iframe 必须自行声明 COEP 或使用
+`credentialless`。但 Chromium 的 `credentialless` iframe 是「空 cookie / 临时存储」上下文，
+刷新后 localStorage 与登录必然丢失；普通同源 iframe 又过不了 Orca 的 COEP。beta.9 曾用
+同源 Service Worker 给 App iframe 补 COEP，但外部站点无法修改响应头，登录仍只能维持一个会话。
+beta.13 起所有标签都直接由原生 WebView2 承载：外部站点是独立第一方上下文，登录 / 存储
+跨刷新持久；也不再需要 Service Worker（旧注册会在插件启动时自动取消）。
 
-注意 Worker 脚本也必须带 COEP：只给文档补头时，`new Worker(..., {type:'module'})` 会
-静默失败（error 事件没有 message），表现为「Worker 加载失败」。
-
-**三个标签统一原生 WebView2**：`NativeHost.cs` 在同一个 helper 进程里创建两个 controller：
+**五个标签统一原生 WebView2**：`NativeHost.cs` 在同一个 helper 进程里创建两个 controller：
 - `appController` → `%LOCALAPPDATA%\...\native-webview2-app`，加载本地
   `/web/flutter_web/model-lab/index.html`；
-- `extController` → `%LOCALAPPDATA%\...\native-webview2`，加载 Snapmaker Lab / 混元。
+- `extController` → `%LOCALAPPDATA%\...\native-webview2`，加载 Snapmaker Lab / 混元 /
+  MakerWorld / MakerLab。
 两者都通过 `CreateCoreWebView2ControllerAsync(Orca 主窗口 HWND)` 嵌入 Orca 内容区，
 各自独立持久 profile；切标签只 show/hide，**不导航**，所以 App 的当前项目/对话不会因
 切换而重载。外部站点在独立 WebView2 里是第一方上下文，Cookie / localStorage 跨刷新/
-重启保留。helper 不可用时 App 回退同源 iframe（SW 持久化），外部站点回退
-credentialless iframe（会话级登录）。
+重启保留。helper 不可用时插件显示错误卡，不再回退 iframe。
 
 **迁移与下载**：首次加载 App controller 时，helper 读取 `native-seed.json`，用
 `AddScriptToExecuteOnDocumentCreatedAsync` 在 App 脚本之前写入 `localStorage`，
@@ -136,12 +135,12 @@ helper 每 300ms 轮询。隐藏时保留两个页面与登录，切回标签只
 
 ## 已知限制
 
-- 标签是 DOM overlay，不是 Flutter 内部导航状态；点击其它 Orca 标签会关闭面板（脚本监听
-  `pointerdown`），再次点击任一插件标签会恢复该标签之前的 iframe 状态。
+- 标签是 DOM overlay，不是 Flutter 内部导航状态；点击其它 Orca 标签会收起原生窗口（脚本监听
+  `pointerdown`），再次点击任一插件标签会重新 show。
 - 左侧栏尺寸按 Orca 2.4.2 登录后布局测量；如果 Orca 改版或侧边栏宽度变化，需要调整
   `plugin.js` 里的 `sidebarWidth` / `nativeTabsBottom` / `reservedSlots`。
-- 三个标签默认都走原生 WebView2；helper 编译失败或 WebView2 Runtime 缺失时，App 回退
-  同源 iframe、外部站点回退 credentialless iframe。旧 iframe 数据不会与原生 profile
+- 五个标签全部依赖原生 WebView2；helper 编译失败或 WebView2 Runtime 缺失时，点击标签只会
+  显示错误卡（可重试 / 在浏览器打开），不会再回退 iframe。旧 iframe 数据不会与原生 profile
   双向同步；CJK 字体需要在原生 App 里重新上传。
 - App 与外部站点各一个 controller：切到另一个标签只 show/hide；同一个外部 controller
   在切换不同外部站点时会导航，登录 profile 保留但该站点页面状态会重置。
@@ -150,16 +149,14 @@ helper 每 300ms 轮询。隐藏时保留两个页面与登录，切回标签只
 - 原生 helper 依赖 Windows 自带 .NET Framework 与 WebView2 Runtime；安装器会用
   `explorer.exe` 以普通用户身份重启 Orca，避免高完整性进程导致无法嵌入。
 - 深色主题：当前按浅色 Orca 主题适配；Orca 切换深色时需要补 CSS。
-- iframe 内下载（STL/3MF）依赖 WebView2 的下载策略；若被拦截，后续可接原生桥接保存文件。
 
 ## 文件
 
-- `plugin.js`：三个 overlay 标签 + 各自 iframe 面板（多标签配置见 `CONFIG.tabs`）
-- `model-lab-sw.js`：同源 Service Worker，为 Model Lab 文档 / Worker / 脚本补 COEP，保持 localStorage 持久化
+- `plugin.js`：五个 overlay 标签（多标签配置见 `CONFIG.tabs`），点击后调用本地代理打开原生 WebView2
 - `native/NativeHost.cs`：原生 WebView2 宿主源码（安装时用 `csc.exe` 编译）
 - `native/Microsoft.Web.WebView2.Core.dll` / `native/WebView2Loader.dll`：WebView2 SDK 运行库（BSD-3-Clause，许可证与 NOTICE 见同目录）
 - `install.ps1` / `uninstall.ps1`：提权、自动检测、备份 / 恢复
 - `install-common.psm1`：路径检测、Node/npm 解析、本地代理安装
-- `local-proxy.mjs`：本地 AI 中继
+- `local-proxy.mjs`：本地 AI 中继 + 原生 helper 控制接口
 - `dev-proxy.mjs`：不改 Program Files 的开发代理
 - `embed-test.html`：853px 嵌入宽度回归页

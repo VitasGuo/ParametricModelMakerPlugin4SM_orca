@@ -43,7 +43,6 @@ if (-not (Test-Admin)) {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Dist = Join-Path $RepoRoot 'dist'
 $PluginSrc = Join-Path $PSScriptRoot 'plugin.js'
-$SwSrc = Join-Path $PSScriptRoot 'model-lab-sw.js'
 $ProxySrc = Join-Path $PSScriptRoot 'local-proxy.mjs'
 $Marker = '<script src="/web/flutter_web/model-lab/plugin.js"></script>'
 $OldMarker = '<script src="/web/model-lab/plugin.js"></script>'
@@ -56,9 +55,6 @@ Write-Host ''
 
 if (-not (Test-Path $PluginSrc)) {
   throw "缺少 plugin.js：$PluginSrc"
-}
-if (-not (Test-Path $SwSrc)) {
-  throw "缺少 model-lab-sw.js：$SwSrc"
 }
 if (-not (Test-Path $ProxySrc)) {
   throw "缺少 local-proxy.mjs：$ProxySrc"
@@ -115,7 +111,7 @@ $proxyPath = Install-LocalProxy -ProxySource $ProxySrc -NodePath $nodePath
 Write-Host "  Node：$nodePath" -ForegroundColor DarkGray
 Write-Host '  代理：http://127.0.0.1:17329/proxy（已加入开机启动）' -ForegroundColor Green
 
-# 原生 WebView2 容器：外部站点用它做第一方持久登录；编译失败时插件自动回退 iframe
+# 原生 WebView2 容器：所有标签都用它做第一方持久登录；编译失败时插件显示错误卡
 $NativeSrcDir = Join-Path $PSScriptRoot 'native'
 $NativeCore = Join-Path $NativeSrcDir 'Microsoft.Web.WebView2.Core.dll'
 $NativeLoader = Join-Path $NativeSrcDir 'WebView2Loader.dll'
@@ -143,7 +139,7 @@ if ((Test-Path $NativeCore) -and (Test-Path $NativeLoader) -and (Test-Path $Nati
 if ($nativeOk) {
   Write-Host '  原生 WebView2：已安装（外部站点登录可持久保存）' -ForegroundColor Green
 } else {
-  Write-Host '  原生 WebView2：编译失败，外部站点将回退为内嵌 iframe（登录仅本次会话）' -ForegroundColor Yellow
+  Write-Host '  原生 WebView2：编译失败，点击插件标签将显示错误提示' -ForegroundColor Yellow
 }
 
 Write-Host '[4/6] 复制静态资源...' -ForegroundColor White
@@ -151,7 +147,9 @@ if (Test-Path $Dest) { Remove-Item $Dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 Copy-Item -Path (Join-Path $Dist '*') -Destination $Dest -Recurse -Force
 Copy-Item $PluginSrc (Join-Path $Dest 'plugin.js') -Force
-Copy-Item $SwSrc (Join-Path $Dest 'model-lab-sw.js') -Force
+# 旧版同源 Service Worker 已废弃：删掉目标目录里的旧文件，避免继续拦截 model-lab 请求
+$OldSw = Join-Path $Dest 'model-lab-sw.js'
+if (Test-Path $OldSw) { Remove-Item $OldSw -Force }
 if ((Test-Path $OldDest) -and ($OldDest -ne $Dest)) {
   Remove-Item $OldDest -Recurse -Force
 }
@@ -190,14 +188,14 @@ if ($changed) {
 Write-Host '[6/6] 校验安装结果...' -ForegroundColor White
 $ok = (Test-Path (Join-Path $Dest 'index.html')) -and
       (Test-Path (Join-Path $Dest 'plugin.js')) -and
-      (Test-Path (Join-Path $Dest 'model-lab-sw.js')) -and
+      (-not (Test-Path (Join-Path $Dest 'model-lab-sw.js'))) -and
       ([System.IO.File]::ReadAllText($Index, [System.Text.Encoding]::UTF8).Contains($Marker))
 if (-not $ok) { throw '校验失败，请检查文件权限。' }
 Write-Host '  校验通过。' -ForegroundColor Green
 
 Write-Host ''
 Write-Host '安装完成。' -ForegroundColor Green
-Write-Host '打开 Snapmaker Orca，点击左侧栏的「AI 参数化模型」「Snapmaker Lab」或「腾讯混元 3D」。' -ForegroundColor White
+Write-Host '打开 Snapmaker Orca，点击左侧栏的「AI 参数化模型」「Snapmaker Lab」「腾讯混元 3D」「MakerWorld」或「MakerLab」。' -ForegroundColor White
 Write-Host "卸载：powershell -ExecutionPolicy Bypass -File `"$PSScriptRoot\uninstall.ps1`"" -ForegroundColor DarkGray
 Write-Host ''
 

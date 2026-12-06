@@ -113,7 +113,7 @@ const server = http.createServer((req, res) => {
       }
       writeNativeCommand('open', target.href, targetName);
       // 首次启动 helper 需要 1~2 秒初始化 WebView2；等 ready 再回 200，
-      // 超时则让插件回退 credentialless iframe。
+      // 超时返回 503，插件显示错误卡（不再回退 iframe）。
       respondWhenNativeReady(res, Date.now() + 4500);
     });
     return;
@@ -307,7 +307,7 @@ function isPidAlive(pid) {
   }
 }
 
-/** 确保原生 helper 在运行；缺失 exe 时返回 false，插件回退 iframe。 */
+/** 确保原生 helper 在运行；缺失 exe 时返回 false，插件显示错误卡。 */
 function ensureNativeHost() {
   if (!fs.existsSync(NATIVE_EXE)) return false;
   const status = readNativeStatus();
@@ -338,7 +338,7 @@ function ensureNativeHost() {
   }
 }
 
-/** 等 helper 写完 ready 状态再响应；超时返回 503 供插件回退。 */
+/** 等 helper 写完 ready 状态再响应；超时返回 503。 */
 function respondWhenNativeReady(res, deadline) {
   const status = readNativeStatus();
   if (status && status.ready) {

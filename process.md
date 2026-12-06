@@ -5,7 +5,40 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.8.0-beta.12（三个标签统一到原生 WebView2）
+## 当前版本：v0.8.0-beta.13（纯原生五标签：去 iframe / 去 SW）
+
+### v0.8.0-beta.13 已完成
+
+用户要求「不需要 iframe 了」，并把 MakerLab / MakerWorld 也放进 Orca 左栏，
+形成 Snapmaker 相关网页的插件矩阵。
+
+- `orca-plugin/plugin.js` 重写为纯原生：
+  - 删除 iframe、`.ml-orca-panel`、`.ml-orca-external-bar`、`.ml-orca-frame`、
+    `loadAppIframe`、`registerAppServiceWorker`、`appSwReady`
+  - 五个标签统一 `POST /native/open`（App: `target=app` + build tag；
+    外部: `target=external`）；切标签只让 helper show/hide
+  - 打开请求改为异步 `fetch`，不再用同步 XHR 等待 helper ready，避免主线程冻结（traps #57）
+  - helper 失败显示错误卡：重试 / 在浏览器打开 / 关闭；不再回退 iframe
+  - 标签容器加 `max-height` + 纵向滚动，小窗口下 5 个标签不越界
+  - 启动时取消旧 `model-lab-sw.js` 注册（traps #56）；`install.ps1` 删除目标目录旧 SW 文件
+- 新增两个标签：
+  - MakerWorld：`https://makerworld.com.cn/zh`
+  - MakerLab：`https://makerworld.com.cn/zh/makerlab?from=navbar`
+- 删除 `orca-plugin/model-lab-sw.js`；`install.ps1` / `dev-proxy.mjs` / 测试同步清理
+- App 内「外部生 3D 工具」页移除（`src/ui/external-tools.ts`、`src/core/external-tools.ts`、
+  样式、i18n、测试）；外部工具只通过 Orca 左栏原生标签进入
+- 版本 0.8.0-beta.13；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓：24 个测试文件 / **184 项**（删除 4 项 external-tools，插件测试 5→6）
+- `npm run build` ✓（dist 已含 beta.13）
+- 断言：插件无 iframe / credentialless / SW 注册；五标签 URL 齐全；
+  build tag 与 package.json 同步；安装脚本清理旧 SW
+
+**已知边界**：旧 iframe 数据仍只迁移一次 `model-lab-web:*`；CJK 字体需重新上传；
+五个标签全部依赖原生 helper，helper 不可用时只有错误卡，无网页降级。
+**后续方向（未实现）**：允许用户自行添加网页标签——动态 tab 配置 + URL 白名单/用户确认 + 持久化设置。
 
 ### v0.8.0-beta.12 已完成
 
@@ -1271,6 +1304,13 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.13（2026-12-06）
+- 插件去 iframe / 去 Service Worker：五个标签全部走原生 WebView2，
+  失败显示错误卡（traps #56、#57）
+- 新增 MakerWorld / MakerLab 标签
+- 删除 `model-lab-sw.js` 与 App 内「外部生 3D 工具」页
+- 详见顶部 v0.8.0-beta.13 小节
 
 #### v0.8.0-beta.12（2026-12-06）
 - 三个标签统一到原生 WebView2：同一 helper 内 App / 外部两个 controller + 独立

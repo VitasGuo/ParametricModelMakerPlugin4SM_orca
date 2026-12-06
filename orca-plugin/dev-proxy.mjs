@@ -60,7 +60,7 @@ server.listen(PORT, '127.0.0.1', () => {
 });
 
 function serveStatic(rel, req, res) {
-  const isPlugin = rel === 'plugin.js' || rel === 'model-lab-sw.js' || rel === 'embed-test.html';
+  const isPlugin = rel === 'plugin.js' || rel === 'embed-test.html';
   let path = isPlugin
     ? normalize(join(process.cwd(), 'orca-plugin', rel))
     : normalize(join(ROOT, rel || 'index.html'));
