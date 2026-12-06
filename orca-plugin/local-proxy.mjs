@@ -63,6 +63,10 @@ const server = http.createServer((req, res) => {
     json(res, 200, { ok: true, service: 'model-lab-proxy' });
     return;
   }
+  if (req.method === 'GET' && req.url === '/orca/locale') {
+    json(res, 200, readOrcaLocale());
+    return;
+  }
   if (req.method === 'GET' && req.url === '/native/status') {
     json(res, 200, readNativeStatus() || { ready: false });
     return;
@@ -320,6 +324,29 @@ function readNativeStatus() {
   } catch {
     return null;
   }
+}
+
+/** 读取 Orca 语言偏好（软件偏好设置里的 language）。 */
+function readOrcaLocale() {
+  const appData = process.env.APPDATA || '';
+  const candidates = [
+    process.env.ORCA_CONF,
+    path.join(appData, 'Snapmaker_Orca', 'Snapmaker_Orca.conf'),
+    path.join(appData, 'Snapmaker_Orca', 'Orca.conf'),
+  ].filter(Boolean);
+  for (const file of candidates) {
+    try {
+      const text = fs.readFileSync(file, 'utf8');
+      const match = text.match(/"language"\s*:\s*"([^"]+)"/);
+      if (match) {
+        const language = match[1];
+        return { language, locale: language.replace('_', '-'), source: path.basename(file) };
+      }
+    } catch {
+      // 尝试下一个候选路径
+    }
+  }
+  return { language: '', locale: '', source: '' };
 }
 
 function isPidAlive(pid) {

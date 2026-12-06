@@ -7,7 +7,35 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.0
+## 当前版本：v1.0.1（界面语言跟随 Orca）
+
+### v1.0.1 已完成
+
+用户要求插件根据 Orca 软件偏好自动切换中英文：中文偏好显示中文，其他语言一律英文；
+所有界面都要有中英文。
+
+- 语言来源：
+  - `local-proxy.mjs` 新增 `GET /orca/locale`，读取
+    `%APPDATA%\Snapmaker_Orca\Snapmaker_Orca.conf` 的 `"language"`（兼容 `Orca.conf`，
+    可用 `ORCA_CONF` 覆盖）；
+  - 插件启动时先请求该接口，再创建 UI，避免先中文后英文的闪烁；
+  - 代理 / 配置文件不可用时，退回页面 URL `locale` 与 `navigator.language`。
+- 判定规则：language 以 `zh` 开头 → 中文；**其他任何语言 → 英文**。
+- 覆盖范围：
+  - 左侧 10 个标签（固定标签 label / labelEn；自定义标签默认名）；
+  - 自定义标签配置框、错误卡、底部统一状态栏；
+  - AI 工作台 URL 带上检测到的 `locale`，`detectLang()` 改为「有 locale 时，
+    非 zh 一律 en」；工作台仍保留右上角 EN / 中文手动切换（手动选择优先）。
+- 版本 1.0.1；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 185 项）
+- `npm run build` ✓
+- 测试断言：`/orca/locale`、`isChineseLocale`、`applyLocale`、app URL 使用
+  `orcaLocale`、`detectLang` 非 zh → en
+- 代理实测：读取 `"language": "zh_CN"` / `"ja_JP"` 均返回正确 locale
+- DOM 冒烟：`ja_JP` 时标签为英文，`zh_CN` 时标签为中文
 
 ### v1.0.0 已完成
 
@@ -111,7 +139,9 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
-- **v1.0.0（2026-12-06）**：移除 MakerWorld / MakerLab；自定义标签 5 个；
+- **v1.0.1（2026-12-06）**：界面语言跟随 Orca；中文偏好中文，其他语言英文；
+  新增 `/orca/locale`；AI 工作台 locale 跟随；全 UI 中英覆盖。
+- **v1.0.0（2026-12-06）**：移除第三方模型站；自定义标签 5 个；
   统一底栏；顶栏对齐 64 CSS px；仓库改名与文档重写。
 - **v0.8.0-beta.16**：外部页面统一底栏；顶栏 66 → 64；ext controller 底部预留 24px。
 - **v0.8.0-beta.15**：加入 Snapmaker Space；自定义标签 3 个；十标签排序。

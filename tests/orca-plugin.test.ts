@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.0 纯原生 WebView2，5 固定 + 5 自定义 + 统一底栏）', () => {
+describe('Orca 插件资源（v1.0.1 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -60,6 +60,16 @@ describe('Orca 插件资源（v1.0.0 纯原生 WebView2，5 固定 + 5 自定义
     expect(plugin).toContain('tabHeight: 47');
   });
 
+  it('语言跟随 Orca：中文偏好中文，其他语言一律英文', () => {
+    const plugin = readPluginFile('plugin.js');
+    expect(plugin).toContain("fetch(PROXY_BASE + '/orca/locale'");
+    expect(plugin).toContain('isChineseLocale');
+    expect(plugin).toContain('applyLocale');
+    expect(plugin).toContain("url.searchParams.set('locale', orcaLocale)");
+    const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
+    expect(i18n).toContain("if (query) return /^zh/i.test(query) ? 'zh' : 'en';");
+  });
+
   it('所有标签只走原生 WebView2，失败时显示错误卡而不是回退 iframe', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).toContain("requestProxy('/native/open'");
@@ -108,6 +118,8 @@ describe('Orca 插件资源（v1.0.0 纯原生 WebView2，5 固定 + 5 自定义
     expect(proxy).toContain("req.url === '/native/open'");
     expect(proxy).toContain("req.url === '/native/hide'");
     expect(proxy).toContain("req.url === '/native/seed'");
+    expect(proxy).toContain("req.url === '/orca/locale'");
+    expect(proxy).toContain('readOrcaLocale');
     expect(proxy).toContain('validateAppUrl');
     expect(proxy).toContain('validateCustomUrl');
     expect(proxy).toContain("payload.target === 'custom'");

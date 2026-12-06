@@ -1,5 +1,7 @@
 # Snapmaker Orca WebView 侧栏集成插件（技术说明）
 
+版本：v1.0.1
+
 把 Snapmaker 官方站点、腾讯混元 3D 与用户自定义网页作为**原生 WebView2 标签**集成进
 Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
 `resources/web/flutter_web/index.html` 注入一个 overlay 脚本，并通过本地代理控制一个
@@ -31,6 +33,21 @@ Snapmaker Orca 的 Flutter Web 界面。插件不修改 Flutter JS，只在
 - 代理只校验协议 / 凭据，不限制主机；自定义页面复用外部 controller
   （`native-webview2` profile），不会进入 `/open` 系统浏览器白名单。
 - 已知边界：清除 Orca 站点数据会丢失配置；自定义网址由用户自行确认来源与合规性。
+
+## 语言跟随
+
+插件界面（标签、自定义配置框、错误卡、底部状态栏）全部有中英文，默认跟随 Orca：
+
+1. 插件启动时 `GET /orca/locale`；
+2. 本地代理读取 `%APPDATA%\Snapmaker_Orca\Snapmaker_Orca.conf` 的
+   `"language": "zh_CN"`（兼容 `Orca.conf`，可用 `ORCA_CONF` 覆盖路径）；
+3. 语言以 `zh` 开头 → 中文；**其他任何语言一律英文**；
+4. 如果代理 / 配置文件不可用，退回页面 URL 的 `locale` 参数与 `navigator.language`；
+5. 检测结果同时作为 `locale` 参数传给 AI 工作台，工作台默认也跟随 Orca；
+   用户仍可用工作台右上角的 EN / 中文手动切换（手动选择优先）。
+
+语言检测在插件创建 UI 之前完成，避免先渲染中文再闪成英文。Orca 更改语言后重启 /
+刷新 Orca 即生效。
 
 ## 安装
 
@@ -161,6 +178,7 @@ lang，排除 logs 与 corrupt-backup），发给 `/native/seed`。helper 在首
 
 - `POST /proxy`：`{ url, headers, body }`，只转发 AI 白名单域名，不存储 API Key。
 - `POST /open`：`{ url }`，用系统默认浏览器打开固定白名单站点（含底栏 GitHub 链接）。
+- `GET /orca/locale`：读取 Orca 软件偏好 language，供插件与 AI 工作台跟随中 / 英。
 - `GET /health`：探活。
 - 原生 helper 控制接口见上文。
 
@@ -197,6 +215,6 @@ npm run orca:proxy
   运行库（BSD-3-Clause，许可证与 NOTICE 见同目录）。
 - `install.ps1` / `uninstall.ps1`：提权、自动检测、备份 / 恢复。
 - `install-common.psm1`：路径检测、Node/npm 解析、本地代理安装。
-- `local-proxy.mjs`：本地 AI 中继 + 原生 helper 控制接口。
+- `local-proxy.mjs`：本地 AI 中继 + 原生 helper 控制接口 + Orca 语言读取。
 - `dev-proxy.mjs`：不改 Program Files 的开发代理。
 - `embed-test.html`：853px 嵌入宽度回归页。

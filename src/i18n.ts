@@ -339,8 +339,8 @@ export function detectLang(): Lang {
     // ignore
   }
   const query = new URLSearchParams(window.location.search).get('locale') ?? '';
-  if (/^zh/i.test(query)) return 'zh';
-  if (/^en/i.test(query)) return 'en';
+  // 跟随 Orca：中文偏好显示中文，其他任何语言一律英文
+  if (query) return /^zh/i.test(query) ? 'zh' : 'en';
   return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 

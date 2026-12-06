@@ -136,7 +136,8 @@
   var TAB_TOP = CONFIG.nativeTabsBottom + CONFIG.reservedSlots * CONFIG.tabHeight;
 
   var pageLocale = new URLSearchParams(window.location.search).get('locale') || '';
-  var english = /^en/i.test(pageLocale);
+  var orcaLocale = pageLocale || (typeof navigator !== 'undefined' && navigator.language) || '';
+  var english = !isChineseLocale(orcaLocale);
   // 本地代理地址；开发/测试时可用 window.__modelLabProxyBase 覆盖
   var PROXY_BASE = window.__modelLabProxyBase || 'http://127.0.0.1:17329';
   var REPO_URL = 'https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin';
@@ -148,8 +149,55 @@
   var openSeq = 0;
   var errorCard = null;
   var customDialog = null;
+  var booting = false;
+  var bootObserver = null;
   var CUSTOM_TABS_KEY = 'model-lab-orca:custom-tabs';
   var customTabs = loadCustomTabs();
+
+  function isChineseLocale(locale) {
+    return /^zh/i.test(String(locale || ''));
+  }
+
+  /** 中文 → 中文；其他任何语言 → 英文。 */
+  function applyLocale(locale) {
+    orcaLocale = locale || pageLocale || (typeof navigator !== 'undefined' && navigator.language) || '';
+    english = !isChineseLocale(orcaLocale);
+  }
+
+  /** 优先读 Orca 软件偏好里的 language；读不到再退回页面 locale / navigator。 */
+  function detectOrcaLocale() {
+    return new Promise(function (resolve) {
+      var settled = false;
+      var timer = window.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        resolve('');
+      }, 900);
+      fetch(PROXY_BASE + '/orca/locale', { method: 'GET' })
+        .then(function (response) {
+          if (!response.ok) return null;
+          return response.json();
+        })
+        .then(function (data) {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(
+            data && typeof data.locale === 'string'
+              ? data.locale
+              : data && typeof data.language === 'string'
+                ? data.language
+                : ''
+          );
+        })
+        .catch(function () {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve('');
+        });
+    });
+  }
 
   function boot() {
     if (document.getElementById('model-lab-orca-tabs')) return true;
@@ -158,12 +206,25 @@
     if (!document.querySelector('flt-glass-pane') && !document.querySelector('flutter-view')) {
       return false;
     }
-    createUi();
-    // 旧版本注册过同源 Service Worker（给 iframe 补 COEP）；现在已无 iframe，顺手清理。
-    unregisterLegacyServiceWorkers();
-    // 页面刷新后先收起可能残留的原生 WebView2 窗口，等用户点标签再显示
-    nativeHide();
-    return true;
+    if (booting) return false;
+    booting = true;
+    detectOrcaLocale().then(function (locale) {
+      applyLocale(locale);
+      try {
+        createUi();
+        if (bootObserver) {
+          bootObserver.disconnect();
+          bootObserver = null;
+        }
+        // 旧版本注册过同源 Service Worker（给 iframe 补 COEP）；现在已无 iframe，顺手清理。
+        unregisterLegacyServiceWorkers();
+        // 页面刷新后先收起可能残留的原生 WebView2 窗口，等用户点标签再显示
+        nativeHide();
+      } finally {
+        booting = false;
+      }
+    });
+    return false;
   }
 
   function createUi() {
@@ -459,11 +520,11 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.0';
+  var appBuildTag = '1.0.1';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);
-    if (pageLocale) url.searchParams.set('locale', pageLocale);
+    if (orcaLocale) url.searchParams.set('locale', orcaLocale);
     url.searchParams.set('v', appBuildTag);
     return url.href;
   }
@@ -831,10 +892,13 @@
   }
 
   if (!boot()) {
-    var observer = new MutationObserver(function () {
-      if (boot()) observer.disconnect();
+    bootObserver = new MutationObserver(function () {
+      if (boot()) {
+        bootObserver.disconnect();
+        bootObserver = null;
+      }
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    bootObserver.observe(document.documentElement, { childList: true, subtree: true });
     window.setTimeout(boot, 1500);
     window.setTimeout(boot, 4000);
     window.setTimeout(boot, 8000);

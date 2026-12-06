@@ -6,7 +6,7 @@
 嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
 「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
-**版本 / Version**: v1.0.0<br>
+**版本 / Version**: v1.0.1<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
@@ -52,6 +52,9 @@
   腾讯混元 3D、AI 参数化模型，以及 5 个可自行配置网址的自定义标签。
 - **持久登录**：AI 工作台与外部站点各用一个 WebView2 controller + 独立持久 profile；
   切标签只 show / hide。
+- **中英双语跟随 Orca**：插件读取 Orca 软件偏好里的 language——中文显示中文，
+  其他任何语言一律显示英文；标签、自定义配置框、错误卡、底栏全部覆盖。
+  AI 工作台默认也跟随 Orca，并保留右上角中 / EN 手动切换。
 - **统一底栏**：外部 / 自定义页面底部显示与 AI 工作台同款的状态栏：
   「WebView 侧栏集成插件 v… · 开发者 VitasGuo · GPL-2.0 · GitHub」；
   ext controller 底部让出 24 CSS px，底栏不会被网页遮挡，GitHub 可直接点击。
@@ -117,6 +120,8 @@ Orca 升级会覆盖 `index.html` 并清空插件目录，重新双击 `install.
   WebView2 profile 中；下次打开无需重复登录。
 - **自定义标签**：点击未配置的标签，填写名称与网址后「保存并打开」；之后再次点击
   直接打开。右侧铅笔按钮可修改或清除配置。
+- **界面语言**：跟随 Orca 软件偏好设置。中文偏好显示中文，其他语言一律显示英文；
+  更改 Orca 语言后重启 / 刷新 Orca 生效。AI 工作台也可用右上角 EN / 中文手动切换。
 - **收起**：再次点击当前标签，或点击 Orca 原生标签即可收起原生窗口。
 
 ### AI Provider 与 CORS
@@ -212,6 +217,7 @@ npm run orca:proxy
 - `POST /native/open`：`{ target: "app" | "external" | "custom", url }`，校验后交给 helper；
   `custom` 允许用户配置的 http / https 任意主机，复用外部 profile。
 - `POST /native/hide` / `/native/close` / `/native/seed`。
+- `GET /orca/locale`：读取 Orca 软件偏好里的 language，供插件与 AI 工作台跟随中 / 英。
 - `GET /native/status` / `GET /health`。
 
 ## 已知限制 / Known limitations
