@@ -35,6 +35,8 @@
 - `npm run typecheck` ✓
 - `npm test` ✓
 - `npm run build` ✓
+- 用户实机确认：切到「准备 / 预览」后 WebView 自动收起；当前约有 0.5~1s 延迟
+  （350ms 延迟 + 300ms Tick），后续再优化。
 
 ### v1.0.8 已完成（已被 v1.0.9 的事件驱动方案取代）
 

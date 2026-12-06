@@ -5,6 +5,33 @@
 
 ---
 
+## #60 切到 Orca「准备 / 预览」后原生 WebView 仍盖住页面：Flutter canvas 没有页面级 DOM/HWND ✅ 已修
+
+**现象**
+打开 Space 后点 Orca 顶部的「准备」或「预览」，原生 WebView2 仍覆盖在 Orca 上；
+`%TEMP%\model-lab-native.log` 里没有任何 `hide` 命令，插件标签也仍保持高亮。
+
+**根因**
+Orca 是 Flutter canvas：主页 / 设备 / 准备 / 预览共用同一个 Web 页面和一个
+`flt-glass-pane`，内部切页不保证更新 URL，也不保证向 DOM 派发 `pointerdown`，
+更没有可以挂载原生窗口的「每页容器 HWND」。v1.0.6 的 URL 轮询 + pointerdown
+在模拟页面上能通过，但在真实 Orca 里两条信号都可能不出现。
+
+**解决方案**
+- `NativeHost.cs` 显示网页时用 `MoveFocus` / `SetFocus` 让活动 WebView2 接管键盘焦点；
+- `SetWinEventHook(EVENT_OBJECT_FOCUS, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`
+  监听焦点事件：用户点 Orca 顶部 / 左侧标签、菜单或侧栏时焦点回到 Orca UI，
+  记录 `pendingHideAt = now + 350ms`；
+- 350ms 内如果收到新的 `/native/open`（说明点的是插件标签），`ShowTarget` 取消
+  `pendingHideAt`，避免闪烁；Tick 只保留 JSON 命令文件轮询；
+- `plugin.js` 保留 `pushState` / `popstate` / `hashchange` 路由事件与
+  `pointerdown` / `focus` / `keydown`，删除 500ms 路由轮询和 700ms 状态轮询；
+- 实测生效（用户确认）；剩余延迟约 0.5~1s，来自 350ms 延迟 + 300ms Tick。
+  后续若要更快，可在焦点事件回调里用一次性定时器直接 `HideAll`，或把延迟降到
+  150~200ms。
+
+---
+
 ## #59 `git push` 连不上 github.com:443，但 api.github.com / ssh.github.com 正常 ✅ 已绕过
 
 **现象**
