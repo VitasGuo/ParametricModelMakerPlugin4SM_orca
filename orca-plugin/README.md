@@ -86,7 +86,7 @@ Hyper3D / Meshy），用于持久登录；只接受 https + 白名单主机，�
 | 面板 | `#model-lab-orca-panel-model-lab` / `-snapmaker-lab` / `-hunyuan-3d`，同一时间只开一个 |
 | iframe 地址 | `/web/flutter_web/model-lab/index.html` / `https://space.snapmaker.cn/lab` / `https://3d.hunyuan.tencent.com/studio/creation/model/high` |
 | 应用 iframe | 普通同源 iframe；`model-lab-sw.js` 给文档 / Worker / 脚本补 `COEP: credentialless`，localStorage 持久 |
-| 外部站点（默认） | 原生 WebView2 子窗口：`CreateCoreWebView2ControllerAsync(Orca HWND)` + 独立持久 profile，登录跨刷新/重启保存 |
+| 外部站点（默认） | 原生 WebView2 子窗口：`CreateCoreWebView2ControllerAsync(Orca HWND)` + 独立持久 profile；从顶部工具栏下沿（66 CSS px）开始，登录跨刷新/重启保存 |
 | 外部站点（回退） | 原生 helper 不可用时用 `credentialless` iframe；登录仅本次 Orca 会话有效 |
 
 **为什么放在 `flutter_web/model-lab`**：Orca 的本地静态服务只映射已知顶层目录

@@ -38,6 +38,9 @@
   每 300ms 重新定位/置顶。
 - 宿主窗口最小化时客户区为 0，helper 启动前需确保 Orca 可见；安装器重启 Orca 改用
   `explorer.exe <exe>`，避免管理员安装器把 Orca 拉成高完整性进程（用户级 helper 无法嵌入）。
+- 原生页不能从客户区 y=0 开始：Orca 顶部工具栏占客户区约 66 CSS px（截图量测 83px
+  @ DPI 120），插件页面 viewport 从工具栏下沿开始。`CalcBounds()` 需
+  `top = 66 * dpi / 96`、`height = clientHeight - top`，否则会盖住文件/准备/预览。
 - 控制用 `native-command.json` / `native-status.json` 文件协议；代理在 spawn 新 helper
   前先删除旧 status，避免旧 `ready:true` 让 `/native/open` 误判成功。
 

@@ -260,10 +260,13 @@ class ModelLabNativeHost
         RECT r;
         GetClientRect(orcaHwnd, out r);
         uint dpi = GetDpiForWindow(orcaHwnd);
+        // Orca 2.4.2 顶部工具栏约 66 CSS px（截图量测：客户区内 83px @ DPI 120）。
+        // 原生 WebView2 从工具栏下沿开始，保留 Orca 的文件/准备/预览等控件。
+        int top = (int)Math.Round(66.0 * dpi / 96.0);
         int sidebar = (int)Math.Round(262.0 * dpi / 96.0);
         int w = Math.Max(200, r.Right - sidebar);
-        int h = Math.Max(200, r.Bottom);
-        return new Rectangle(sidebar, 0, w, h);
+        int h = Math.Max(200, r.Bottom - top);
+        return new Rectangle(sidebar, top, w, h);
     }
 
     static void ApplyBounds()

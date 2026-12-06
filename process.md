@@ -5,7 +5,16 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.8.0-beta.10（外部站点原生 WebView2 持久登录）
+## 当前版本：v0.8.0-beta.11（原生 WebView2 顶栏留白）
+
+### v0.8.0-beta.11 已完成
+
+用户反馈：原生 WebView2 页面占据了右侧整个高度，不利于使用。根因是 helper
+用 Orca 客户区坐标从 y=0 开始，把 Orca 顶部「文件 / 准备 / 预览」工具栏盖住了；
+而插件的页面 viewport 实际从工具栏下沿开始（截图量测客户区内约 83px @ DPI 120）。
+修复：`NativeHost.cs` 的 `CalcBounds()` 从 **66 CSS px**（按 DPI 缩放）开始，
+高度改为 `clientHeight - top`；与插件面板、Orca 工具栏下沿对齐，底部仍铺满。
+原生页不再遮挡 Orca 顶栏；左侧三个插件标签保持可见。
 
 ### v0.8.0-beta.10 已完成
 
@@ -1223,6 +1232,11 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.11（2026-12-06）
+- 原生 WebView2 从 Orca 顶部工具栏下沿（66 CSS px）开始，高度减去该偏移，
+  不再遮挡文件/准备/预览工具栏；插件面板与原生窗口对齐
+- 详见顶部 v0.8.0-beta.11 小节
 
 #### v0.8.0-beta.10（2026-12-06）
 - 外部站点改为原生 WebView2 子窗口：独立持久 profile，Snapmaker Lab / 混元 3D
