@@ -18,6 +18,15 @@
      英文界面显示 `WebView Sidebar Plugin v…`；
    - 插件侧 `#model-lab-orca-footer` 与 AI 工作台底栏现在使用同一项目定义。
 2. 版本 1.0.7；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+3. **README 重写（纯文档，版本不变）**
+   - 用户反馈原 README「有点水、AI 味儿」；改为从设计理念、应用场景、二次开发三个
+     角度组织；
+   - 设计理念：不改 Orca 只加壳、网页必须第一方上下文、show/hide 而非重开、
+     安装可逆、四层可替换结构；
+   - 应用场景：灵感→打印、切片间隙查资料、内部工具侧栏、Orca 当 Web 容器、
+     独立使用 AI 工作台；
+   - 二次开发：固定/自定义标签、AI 网关、提示词与知识库、原生 helper、控制协议、
+     移植到其他宿主，并给出改动入口表。
 
 **验证**
 - `npm run typecheck` ✓
@@ -25,6 +34,7 @@
 - `npm run build` ✓
 - 测试断言：`app.ts` 包含 `WebView 侧栏集成插件 v${APP_VERSION}`，
   `i18n.ts` 包含对应英译正则
+- README 不参与构建与测试；人工核对接口、端口、路径与源码一致
 
 ### v1.0.6 已完成
 
