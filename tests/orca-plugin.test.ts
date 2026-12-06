@@ -5,7 +5,7 @@ function readPluginFile(name: string): string {
   return readFileSync(new URL(`../orca-plugin/${name}`, import.meta.url), 'utf8');
 }
 
-describe('Orca 插件资源（v1.0.6 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
+describe('Orca 插件资源（v1.0.7 纯原生 WebView2，5 固定 + 5 自定义 + 中英跟随）', () => {
   it('插件不再创建 iframe / 不再注册 Service Worker', () => {
     const plugin = readPluginFile('plugin.js');
     expect(plugin).not.toContain("createElement('iframe')");
@@ -79,6 +79,10 @@ describe('Orca 插件资源（v1.0.6 纯原生 WebView2，5 固定 + 5 自定义
     expect(plugin).toContain("url.searchParams.set('locale', orcaLocale)");
     const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
     expect(i18n).toContain("if (query) return /^zh/i.test(query) ? 'zh' : 'en';");
+    // AI 参数化模型页底栏与插件底栏保持同一项目定义
+    const appUi = readFileSync(new URL('../src/ui/app.ts', import.meta.url), 'utf8');
+    expect(appUi).toContain('WebView 侧栏集成插件 v${APP_VERSION}');
+    expect(i18n).toContain('WebView 侧栏集成插件 v(.+)$');
   });
 
   it('安装 / 卸载文案与项目定义同步', () => {

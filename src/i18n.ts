@@ -286,6 +286,7 @@ const en: Record<string, string> = {
 
 const patterns: Array<[RegExp, string]> = [
   [/^AI 参数化模型 v(.+)$/, 'AI Parametric Model v$1'],
+  [/^WebView 侧栏集成插件 v(.+)$/, 'WebView Sidebar Plugin v$1'],
   [/^开发者 (.+) · GPL-2\.0$/, 'Developer $1 · GPL-2.0'],
   [/^已保存历史版本「(.+)」$/, 'Saved history version “$1”'],
   [/^已载入「(.+)」$/, 'Loaded “$1”'],

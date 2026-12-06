@@ -211,7 +211,7 @@ export class App {
     repoLink.title = REPO_URL;
 
     const footer = el('div', 'statusbar', [
-      el('span', '', [`AI 参数化模型 v${APP_VERSION}`]),
+      el('span', '', [`WebView 侧栏集成插件 v${APP_VERSION}`]),
       el('span', 'spacer'),
       el('span', '', [`开发者 ${APP_AUTHOR} · GPL-2.0`]),
       el('span', 'statusbar-sep', ['·']),

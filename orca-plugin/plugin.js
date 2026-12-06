@@ -578,7 +578,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.6';
+  var appBuildTag = '1.0.7';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);

@@ -6,7 +6,7 @@
 嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
 「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
-**版本 / Version**: v1.0.6<br>
+**版本 / Version**: v1.0.7<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 

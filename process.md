@@ -7,7 +7,24 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.6（主页路由限制 + 顶栏 68）
+## 当前版本：v1.0.7（统一底栏）
+
+### v1.0.7 已完成
+
+1. **AI 工作台底栏与插件底栏统一**
+   - `src/ui/app.ts` 的 `.statusbar` 首标签从 `AI 参数化模型 v…` 改为
+     `WebView 侧栏集成插件 v…`，右侧保持 `开发者 VitasGuo · GPL-2.0 · GitHub`；
+   - `src/i18n.ts` 新增 `[/^WebView 侧栏集成插件 v(.+)$/, 'WebView Sidebar Plugin v$1']`，
+     英文界面显示 `WebView Sidebar Plugin v…`；
+   - 插件侧 `#model-lab-orca-footer` 与 AI 工作台底栏现在使用同一项目定义。
+2. 版本 1.0.7；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 186 项）
+- `npm run build` ✓
+- 测试断言：`app.ts` 包含 `WebView 侧栏集成插件 v${APP_VERSION}`，
+  `i18n.ts` 包含对应英译正则
 
 ### v1.0.6 已完成
 
@@ -224,7 +241,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 - `npm run typecheck` ✓
 - `npm test` ✓：24 个测试文件 / **186 项**
-- `npm run build` ✓（dist 已含 v1.0.6）
+- `npm run build` ✓（dist 已含 v1.0.7）
 - `csc` 编译 `NativeHost.cs` ✓
 - 测试断言：
   - 10 标签顺序：Space → Lab → 论坛 → 混元 → AI → 自定义 1~5
@@ -261,6 +278,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.7（2026-12-06）**：AI 工作台底栏与插件底栏统一为「WebView 侧栏集成插件」，
+  英文 `WebView Sidebar Plugin`。
 - **v1.0.6（2026-12-06）**：WebView 顶部 66→68；插件标签只在 Orca 主页显示，
   设备 / 准备 / 预览 / 项目页自动隐藏。
 - **v1.0.5（2026-12-06）**：根目录新增 `install.bat` / `uninstall.bat`；
