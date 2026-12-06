@@ -7,7 +7,7 @@
 **仓库 / Repository**: https://github.com/VitasGuo/ParametricModelMakerPlugin4SM_orca<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
-> **Beta 预览版 / Beta preview — v0.8.0-beta.9**
+> **Beta 预览版 / Beta preview — v0.8.0-beta.10**
 > 核心建模链路与 50 个范例已通过真实引擎 + 结构审计回归；插件安装脚本与各家 AI Provider 的兼容性仍在收集反馈，接口和范例可能继续调整。
 > The core modeling pipeline and all 50 examples pass real-engine and mesh-audit regression. The installer and provider compatibility are still collecting feedback; APIs and examples may change.
 
@@ -50,7 +50,7 @@ Every model is compiled for real by OpenSCAD WASM inside the browser (not by an 
 - **图片转像素画 / Image to pixel art**：选一张图，浏览器内降采样成像素网格，自动生成 OpenSCAD 源码（分层浮雕或拼豆空心珠），像素数据编码进字符串常量，不依赖任何外部文件。<br>Pick an image and it is downsampled to a pixel grid in the browser, then turned into OpenSCAD source (layered relief or hollow beads); the pixel data is encoded as a string constant, so no external files are needed.
 - **批量变体 / Batch variants**：一次生成多组参数，并排编译、缩略图预览、单组应用、全部导出 STL。<br>Generate multiple parameter sets at once, compiled side by side with thumbnail previews; apply one set or export all of them as STL.
 - **外部 AI 生 3D 工具 / External AI 3D tools**：中心「外部生 3D」页把腾讯混元 3D、MakerWorld MakerLab、Hyper3D Rodin、Meshy 接进工作台；允许嵌入的站点直接显示网页，禁止嵌入的站点提供「在浏览器中打开 / 复制链接」，并支持刷新、全屏与返回建模。外部页面由第三方提供，登录态受浏览器 Cookie 限制。<br>The "External 3D" tab in the center opens Tencent Hunyuan 3D, MakerWorld MakerLab, Hyper3D Rodin, and Meshy inside the workbench: embeddable sites load in place, blocked sites offer "open in browser / copy link", with refresh, fullscreen, and back-to-modeling. Third-party pages are provided by their vendors, and embedded login may be limited by browser cookies.
-- **Orca 左栏外部生 3D 入口 / External 3D tabs in Orca**：在「AI 参数化模型」下方新增「Snapmaker Lab」和「腾讯混元 3D」两个标签，分别内嵌 `space.snapmaker.cn/lab` 与腾讯混元 3D 创作工作台；独立面板、首次点击才加载。三个插件标签整体下移并预留 3 个原生标签槽位，避免官网后续新增标签时重叠。<br>Below "AI Parametric Model", Orca's sidebar adds "Snapmaker Lab" and "Tencent Hunyuan 3D" tabs embedding `space.snapmaker.cn/lab` and the Hunyuan 3D studio in their own lazily loaded panels. The plugin tabs start three tab-heights lower, reserving three native slots so future official tabs will not overlap.
+- **Orca 左栏外部生 3D 入口 / External 3D tabs in Orca**：在「AI 参数化模型」下方新增「Snapmaker Lab」和「腾讯混元 3D」两个标签，用**原生 WebView2 子窗口**嵌入 `space.snapmaker.cn/lab` 与腾讯混元 3D 创作工作台；使用独立持久 profile，登录可跨 Orca 刷新/重启保存。原生不可用时自动回退 credentialless iframe（会话级登录）。三个插件标签整体下移并预留 3 个原生标签槽位。<br>Below "AI Parametric Model", Orca's sidebar adds "Snapmaker Lab" and "Tencent Hunyuan 3D" tabs using a **native WebView2 child window** for `space.snapmaker.cn/lab` and the Hunyuan studio. A dedicated persistent profile keeps logins across Orca refreshes/restarts; if native is unavailable it falls back to a credentialless iframe (session-only login).
 - **形状审核 / Shape review**：主模型支持图片输入时（SenseNova 6.8、GLM-4V、GPT-4o、Claude、Gemini 等），自动把 ISO / FRONT / TOP 三视图发给它逐项核对特征清单与轮廓比例；纯文本模型退化为设计计划自洽性核对。<br>When the main model accepts images (SenseNova 6.8, GLM-4V, GPT-4o, Claude, Gemini, etc.), ISO / FRONT / TOP views are sent for a feature-by-feature check against the design plan and its silhouette proportions; text-only models fall back to a design-plan consistency check.
 - **导出 / Export**：STL、3MF、分件 STL（装配体逐件）、`.scad`（含当前参数值）、项目 JSON。<br>STL, 3MF, per-part STL for assemblies, `.scad` (with current parameter values baked in), and project JSON.
 - **导入 SCAD / Import SCAD**：文件菜单「打开 SCAD 文件…」或项目抽屉「导入 SCAD 文件」可导入本地 `.scad` 源码（文件名的前半作为项目名并自动进历史）；含 `include` / `use` 外部库引用的文件会明确提示浏览器内无法加载第三方库。<br>"Open SCAD File…" in the File menu, or "Import SCAD file" in the Projects drawer, loads a local `.scad` source (the file base name becomes the project name and a history snapshot is saved); files with `include` / `use` library references get an explicit warning that third-party libraries cannot load in the browser.
@@ -74,6 +74,7 @@ Every model is compiled for real by OpenSCAD WASM inside the browser (not by an 
 - Snapmaker Orca（已在 2.4.2 验证 / verified on 2.4.2）
 - Windows 10/11
 - Node.js 18+（本地 AI 代理需要；缺失时安装脚本会提示下载地址 / required by the local AI proxy; the installer points you to a download if it is missing）
+- Windows 自带的 .NET Framework 4.x `csc.exe`（编译原生 WebView2 容器；失败时自动回退 iframe）与 WebView2 Runtime（Orca 自带 / built into Orca）<br>Windows' bundled .NET Framework 4.x `csc.exe` (compiles the native WebView2 helper; falls back to iframe on failure) and the WebView2 Runtime (bundled with Orca)
 
 ### 安装 / Install
 
@@ -88,7 +89,7 @@ Every model is compiled for real by OpenSCAD WASM inside the browser (not by an 
 - 备份 `resources\web\flutter_web\index.html` 为 `index.html.model-lab-backup`<br>Back up `resources\web\flutter_web\index.html` as `index.html.model-lab-backup`
 - 把静态资源复制到 `resources\web\flutter_web\model-lab\`（Orca 静态服务只映射已知顶层目录）<br>Copy static assets to `resources\web\flutter_web\model-lab\` (Orca's static server only maps known top-level directories)
 - 注入 `<script src="/web/flutter_web/model-lab/plugin.js"></script>`<br>Inject `<script src="/web/flutter_web/model-lab/plugin.js"></script>`
-- 安装并启动本地 AI 代理，写入开机启动项<br>Install and start the local AI proxy and register it for auto-start
+- 安装并启动本地 AI 代理，写入开机启动项；复制 WebView2 SDK 并用 `csc.exe` 编译原生 WebView2 容器<br>Install and start the local AI proxy and register it for auto-start; copy the WebView2 SDK and compile the native WebView2 helper with `csc.exe`
 
 安装完成后打开 Orca，左侧原生标签栏下方会出现 **AI 参数化模型**、**Snapmaker Lab**、**腾讯混元 3D** 三个标签。
 
@@ -223,7 +224,7 @@ See [orca-plugin/README.md](orca-plugin/README.md) for details, measurements, an
 - **Orca 升级 / Orca upgrades**：会覆盖 `index.html`，重跑 `install.bat` 即可。<br>Upgrades overwrite `index.html`; simply re-run `install.bat`.
 - **下载 / Downloads**：Orca 内 STL / 3MF 下载走 WebView2 默认策略；若被宿主拦截，需要后续接原生桥接。<br>STL / 3MF downloads inside Orca follow WebView2 defaults; if the host blocks them, a native bridge will be needed later.
 - **第三方生 3D 站点嵌入 / Third-party 3D embedding**：MakerWorld MakerLab 返回 `X-Frame-Options: SAMEORIGIN` 与 Cloudflare 校验，无法内嵌，只能浏览器打开；Meshy 在部分网络不可达；内嵌登录可能受第三方 Cookie 限制，失败时请用「在浏览器中打开」。<br>MakerWorld MakerLab cannot be embedded (`X-Frame-Options: SAMEORIGIN` plus a Cloudflare check) and is browser-only; Meshy may be unreachable on some networks; embedded login may be limited by third-party cookies — use "Open in browser" if it fails.
-- **外部站点内嵌登录 / Embedded third-party login**：受 Orca 的 `COEP: credentialless` 限制，外部 iframe 必须是 credentialless，其 cookie/storage 是本次会话临时的——刷新 Orca 后登录会丢失。这是 Chromium 规范行为，无法在 iframe 内规避；需要持久登录时请用面板顶部的「在浏览器打开」（本地代理会启动系统浏览器）。我们自己的应用不受此限制。<br>Because Orca enforces `COEP: credentialless`, external iframes must be credentialless; their cookies/storage are session-only, so an Orca refresh logs them out. This is Chromium behavior and cannot be avoided inside the iframe — use "Open in browser" in the panel for a persistent session. The app itself is unaffected.
+- **外部站点登录 / External site login**：默认使用原生 WebView2 子窗口（独立持久 profile），登录可跨刷新/重启保存；若本机无法编译/加载原生 helper，则回退 credentialless iframe，登录仅本次会话有效（Chromium 规范限制），此时请用「在浏览器打开」。我们自己的应用始终使用持久 localStorage。<br>External tabs use a native WebView2 child window with a dedicated persistent profile by default, so logins survive refreshes/restarts. If the native helper cannot be built/loaded, they fall back to a credentialless iframe where login is session-only (Chromium behavior); use "Open in browser" then. The app itself always keeps persistent localStorage.
 
 ## 免责声明 / Disclaimer
 

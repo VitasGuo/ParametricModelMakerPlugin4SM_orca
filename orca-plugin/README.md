@@ -23,7 +23,9 @@
 2. 自动查找 Orca：运行中进程 → 卸载注册表 → 常见安装路径 → 手动输入
 3. 部署本地 AI 代理到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca`，启动并加入开机启动
 4. 备份 `index.html` 为 `index.html.model-lab-backup`，复制静态资源、`plugin.js`
-   与同源 `model-lab-sw.js` 到 `resources\web\flutter_web\model-lab\`
+   与同源 `model-lab-sw.js` 到 `resources\web\flutter_web\model-lab\`；
+   复制 WebView2 SDK 并用系统 `csc.exe` 编译原生 WebView2 容器到
+   `%LOCALAPPDATA%\ParametricModelMaker4SM_orca\ModelLabNative.exe`
 5. 注入 `<script src="/web/flutter_web/model-lab/plugin.js"></script>`
 6. 校验并重启 Orca
 
@@ -84,7 +86,8 @@ Hyper3D / Meshy），用于持久登录；只接受 https + 白名单主机，�
 | 面板 | `#model-lab-orca-panel-model-lab` / `-snapmaker-lab` / `-hunyuan-3d`，同一时间只开一个 |
 | iframe 地址 | `/web/flutter_web/model-lab/index.html` / `https://space.snapmaker.cn/lab` / `https://3d.hunyuan.tencent.com/studio/creation/model/high` |
 | 应用 iframe | 普通同源 iframe；`model-lab-sw.js` 给文档 / Worker / 脚本补 `COEP: credentialless`，localStorage 持久 |
-| 外部 iframe | `credentialless`（必须，否则 COEP 拦截）；登录仅本次 Orca 会话有效 |
+| 外部站点（默认） | 原生 WebView2 子窗口：`CreateCoreWebView2ControllerAsync(Orca HWND)` + 独立持久 profile，登录跨刷新/重启保存 |
+| 外部站点（回退） | 原生 helper 不可用时用 `credentialless` iframe；登录仅本次 Orca 会话有效 |
 
 **为什么放在 `flutter_web/model-lab`**：Orca 的本地静态服务只映射已知顶层目录
 （`homepage` / `model` / `flutter_web` 等），新增 `web/model-lab` 顶层目录会 404。
@@ -99,9 +102,25 @@ iframe 是「空 cookie / 临时存储」上下文，刷新后 localStorage 必�
 注意 Worker 脚本也必须带 COEP：只给文档补头时，`new Worker(..., {type:'module'})` 会
 静默失败（error 事件没有 message），表现为「Worker 加载失败」。
 
-**外部站点为什么无法保持登录**：第三方响应头不受我们控制，也无法通过同源 SW 改写，
-只能使用 `credentialless` iframe，因此 cookie/storage 是临时的；刷新 Orca 后需要重新登录。
-面板顶部的「在浏览器打开」会走 `POST /open` 启动系统浏览器，用于持久登录。
+**外部站点：原生 WebView2 子窗口（默认）**：第三方响应头不受我们控制，iframe 只能
+credentialless，登录无法持久。因此外部标签优先启动 `orca-plugin/native/NativeHost.cs`
+编译出的原生 helper：它用 `CreateCoreWebView2ControllerAsync(Orca 主窗口 HWND)` 把
+一个**独立进程的 WebView2** 直接嵌进 Orca 内容区。外部站点在该 WebView2 里是第一方
+上下文，Cookie / localStorage 存在 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca\native-webview2`
+独立 profile 中，刷新 Orca 或重启 helper 都不会丢登录。helper 不可用时自动回退
+credentialless iframe，并显示「登录仅本次会话」提示。
+
+**helper 控制协议**：`local-proxy.mjs` 通过两个 JSON 文件与 helper 通信——
+`native-command.json`（`{seq, action: open|hide|close, url}`）与
+`native-status.json`（`pid / ready / visible / url / error`）。插件调用
+`POST /native/open|hide|close`，代理写入指令并等待 `ready` 后返回；helper 每
+300ms 轮询。隐藏时保留页面与登录，切换回应用标签只收起窗口。
+
+**为什么不用 WinForms Form / SetParent**：.NET 会把 `Form` 挂到线程 parking window，
+`GetParent` 不是 Orca；必须直接用 Orca HWND 创建 CoreWebView2Controller。WebView2 的
+子窗口类名是 `Chrome_WidgetWin_0`，需要在 Orca 的子窗口里找到它并 `SetWindowPos`
+置顶，否则会被 Flutter 内容盖住。另：安装器必须用 `explorer.exe` 以普通用户身份
+重启 Orca；如果 Orca 以管理员高完整性运行，用户级 helper 无法嵌入它。
 
 ## 已知限制
 
@@ -109,10 +128,12 @@ iframe 是「空 cookie / 临时存储」上下文，刷新后 localStorage 必�
   `pointerdown`），再次点击任一插件标签会恢复该标签之前的 iframe 状态。
 - 左侧栏尺寸按 Orca 2.4.2 登录后布局测量；如果 Orca 改版或侧边栏宽度变化，需要调整
   `plugin.js` 里的 `sidebarWidth` / `nativeTabsBottom` / `reservedSlots`。
-- Snapmaker Lab 与腾讯混元 3D 是外部页面，嵌在 `credentialless` iframe 里；登录只在当前
-  Orca 会话内有效，刷新后需重新登录。需要持久登录请用面板顶部「在浏览器打开」。
-- 外部标签同一时间只保留一个 iframe，切到另一个外部标签会释放上一个；切回应用标签不会
-  释放当前外部页，避免来回切换丢登录。应用 iframe 始终保活。
+- Snapmaker Lab 与腾讯混元 3D 默认走原生 WebView2（持久登录）；原生 helper 编译失败或
+  WebView2 Runtime 缺失时回退 credentialless iframe，此时登录仅本次会话有效。
+- 外部标签共用一个原生 WebView2 / 一个 iframe：切到另一个外部标签会导航/释放上一个；
+  切回应用标签只隐藏原生窗口或保留 iframe，不丢当前登录。应用 iframe 始终保活。
+- 原生 helper 依赖 Windows 自带 .NET Framework 与 WebView2 Runtime；安装器会用
+  `explorer.exe` 以普通用户身份重启 Orca，避免高完整性进程导致无法嵌入。
 - 深色主题：当前按浅色 Orca 主题适配；Orca 切换深色时需要补 CSS。
 - iframe 内下载（STL/3MF）依赖 WebView2 的下载策略；若被拦截，后续可接原生桥接保存文件。
 
@@ -120,6 +141,8 @@ iframe 是「空 cookie / 临时存储」上下文，刷新后 localStorage 必�
 
 - `plugin.js`：三个 overlay 标签 + 各自 iframe 面板（多标签配置见 `CONFIG.tabs`）
 - `model-lab-sw.js`：同源 Service Worker，为 Model Lab 文档 / Worker / 脚本补 COEP，保持 localStorage 持久化
+- `native/NativeHost.cs`：原生 WebView2 宿主源码（安装时用 `csc.exe` 编译）
+- `native/Microsoft.Web.WebView2.Core.dll` / `native/WebView2Loader.dll`：WebView2 SDK 运行库（BSD-3-Clause，许可证与 NOTICE 见同目录）
 - `install.ps1` / `uninstall.ps1`：提权、自动检测、备份 / 恢复
 - `install-common.psm1`：路径检测、Node/npm 解析、本地代理安装
 - `local-proxy.mjs`：本地 AI 中继

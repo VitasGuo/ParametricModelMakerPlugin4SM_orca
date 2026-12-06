@@ -109,11 +109,42 @@ if ($wasRunning) {
   Write-Host '  Snapmaker Orca 正在运行，安装完成后会自动重启。' -ForegroundColor Yellow
 }
 
-Write-Host '[3/6] 配置本地 AI 代理（解决 SenseNova / GLM / OpenAI 的 CORS）...' -ForegroundColor White
+Write-Host '[3/6] 配置本地 AI 代理与原生 WebView2 容器...' -ForegroundColor White
 $nodePath = Resolve-NodePath
 $proxyPath = Install-LocalProxy -ProxySource $ProxySrc -NodePath $nodePath
 Write-Host "  Node：$nodePath" -ForegroundColor DarkGray
 Write-Host '  代理：http://127.0.0.1:17329/proxy（已加入开机启动）' -ForegroundColor Green
+
+# 原生 WebView2 容器：外部站点用它做第一方持久登录；编译失败时插件自动回退 iframe
+$NativeSrcDir = Join-Path $PSScriptRoot 'native'
+$NativeCore = Join-Path $NativeSrcDir 'Microsoft.Web.WebView2.Core.dll'
+$NativeLoader = Join-Path $NativeSrcDir 'WebView2Loader.dll'
+$NativeSource = Join-Path $NativeSrcDir 'NativeHost.cs'
+$AppDir = Join-Path $env:LOCALAPPDATA 'ParametricModelMaker4SM_orca'
+$NativeExe = Join-Path $AppDir 'ModelLabNative.exe'
+Get-Process ModelLabNative -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 300
+$nativeOk = $false
+if ((Test-Path $NativeCore) -and (Test-Path $NativeLoader) -and (Test-Path $NativeSource)) {
+  Copy-Item $NativeCore $AppDir -Force
+  Copy-Item $NativeLoader $AppDir -Force
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  if (-not (Test-Path $csc)) {
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+  }
+  if (Test-Path $csc) {
+    & $csc /nologo /target:winexe /out:"$NativeExe" `
+      /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+      /r:System.Net.Http.dll /r:System.Web.Extensions.dll `
+      /r:"$AppDir\Microsoft.Web.WebView2.Core.dll" "$NativeSource"
+    $nativeOk = ($LASTEXITCODE -eq 0) -and (Test-Path $NativeExe)
+  }
+}
+if ($nativeOk) {
+  Write-Host '  原生 WebView2：已安装（外部站点登录可持久保存）' -ForegroundColor Green
+} else {
+  Write-Host '  原生 WebView2：编译失败，外部站点将回退为内嵌 iframe（登录仅本次会话）' -ForegroundColor Yellow
+}
 
 Write-Host '[4/6] 复制静态资源...' -ForegroundColor White
 if (Test-Path $Dest) { Remove-Item $Dest -Recurse -Force }

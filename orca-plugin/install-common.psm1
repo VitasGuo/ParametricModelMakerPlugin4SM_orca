@@ -135,6 +135,10 @@ WshShell.Run """$NodePath"" ""$proxyPath""", 0, False
         $isProxy = $false
         if ($proc -and $proc.CommandLine -like '*local-proxy.mjs*') {
             $isProxy = $true
+        } elseif ($proc -and $proc.Name -eq 'node.exe' -and
+                  (Test-Path (Join-Path "$env:LOCALAPPDATA\ParametricModelMaker4SM_orca" 'start-hidden.vbs'))) {
+            # 隐藏启动时 WMI 有时读不到命令行；17329 是本插件专用端口，有 start-hidden.vbs 即视为本代理
+            $isProxy = $true
         }
         if ($isProxy) {
             Stop-Process -Id $listening.OwningProcess -Force -ErrorAction SilentlyContinue
@@ -165,7 +169,14 @@ function Stop-LocalProxy {
     if ($listening) {
         # 只有本插件的代理进程（命令行含 local-proxy.mjs）才停止，其它占用者不误杀
         $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($listening.OwningProcess)" -ErrorAction SilentlyContinue
+        $isProxy = $false
         if ($proc -and $proc.CommandLine -like '*local-proxy.mjs*') {
+            $isProxy = $true
+        } elseif ($proc -and $proc.Name -eq 'node.exe' -and
+                  (Test-Path (Join-Path "$env:LOCALAPPDATA\ParametricModelMaker4SM_orca" 'start-hidden.vbs'))) {
+            $isProxy = $true
+        }
+        if ($isProxy) {
             Stop-Process -Id $listening.OwningProcess -Force -ErrorAction SilentlyContinue
             Start-Sleep -Milliseconds 500
         } else {
@@ -194,7 +205,9 @@ function Restart-Orca {
     }
     $exe = Join-Path $OrcaPath 'snapmaker-orca.exe'
     if (Test-Path $exe) {
-        Start-Process -FilePath $exe -WorkingDirectory $OrcaPath
+        # 安装器以管理员身份运行；直接 Start-Process 会把 Orca 也拉成高完整性进程，
+        # 用户级的原生 WebView2 helper 将无法嵌入它。用 explorer.exe 以当前登录用户身份启动。
+        Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $exe + '"')
     }
 }
 

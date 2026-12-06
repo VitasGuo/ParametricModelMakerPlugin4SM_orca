@@ -82,6 +82,8 @@
 
   var pageLocale = new URLSearchParams(window.location.search).get('locale') || '';
   var english = /^en/i.test(pageLocale);
+  // 本地代理地址；开发/测试时可用 window.__modelLabProxyBase 覆盖
+  var PROXY_BASE = window.__modelLabProxyBase || 'http://127.0.0.1:17329';
 
   var container = null;
   var entries = [];
@@ -97,6 +99,8 @@
     }
     createUi();
     registerAppServiceWorker();
+    // 页面刷新后先收起可能残留的原生 WebView2 窗口，等用户点外部标签再显示
+    nativeHide();
     return true;
   }
 
@@ -164,16 +168,17 @@
       panel.id = 'model-lab-orca-panel-' + config.id;
       panel.className = 'ml-orca-panel';
 
+      var note = null;
       if (!config.local) {
         var bar = document.createElement('div');
         bar.className = 'ml-orca-external-bar';
-        var note = document.createElement('span');
+        note = document.createElement('span');
         note.textContent = english
-          ? 'Embedded preview · login lasts this session only'
-          : '内嵌预览 · 登录仅本次会话有效';
+          ? 'Native WebView2 · login persists'
+          : '原生 WebView2 · 登录可持久保存';
         note.title = english
-          ? 'This page runs in a credentialless iframe. Refreshing Orca clears its login; use “Open in browser” for a persistent session.'
-          : '该页面运行在 credentialless iframe 中，刷新 Orca 会清除登录；需要持久登录请用「在浏览器打开」。';
+          ? 'Prefer the native WebView2 panel; if unavailable, this falls back to a credentialless iframe whose login lasts only this session.'
+          : '优先使用原生 WebView2 面板；不可用时回退到 credentialless iframe，登录仅本次会话有效。';
         var openBtn = document.createElement('button');
         openBtn.type = 'button';
         openBtn.textContent = english ? 'Open in browser' : '在浏览器打开';
@@ -197,7 +202,15 @@
       panel.appendChild(iframe);
       document.body.appendChild(panel);
 
-      var entry = { config: config, tab: tab, panel: panel, iframe: iframe, loaded: false };
+      var entry = {
+        config: config,
+        tab: tab,
+        panel: panel,
+        iframe: iframe,
+        note: note,
+        loaded: false,
+        nativeActive: false,
+      };
       entries.push(entry);
 
       tab.addEventListener('click', function (event) {
@@ -222,9 +235,10 @@
   }
 
   function openPanel(entry) {
-    // 外部站点只保留一个 iframe：切到另一个外部标签时释放上一个，
-    // 避免多个 WebGL 页面同时占用内存/GPU；切回应用标签时保留当前外部页，
-    // 这样在本次 Orca 会话内来回切换不会丢登录。应用 iframe 始终保活。
+    // 切回应用标签前先收起原生 WebView2，避免盖住工作台
+    if (entry.config.local) nativeHide();
+    // 外部站点只保留一个 iframe / 原生窗口：切到另一个外部标签时释放旧 iframe，
+    // 避免多个 WebGL 页面同时占用内存/GPU；原生窗口由同一个 helper 复用。
     if (active && active !== entry && !active.config.local && !entry.config.local) {
       unloadExternal(active);
     }
@@ -232,10 +246,10 @@
     entry.panel.classList.add('open');
     entry.tab.classList.add('active');
     active = entry;
-    if (entry.loaded) return;
 
-    entry.loaded = true;
     if (entry.config.local) {
+      if (entry.loaded) return;
+      entry.loaded = true;
       var appUrl = new URL(entry.config.url, window.location.href);
       if (pageLocale) appUrl.searchParams.set('locale', pageLocale);
       var target = appUrl.href;
@@ -245,23 +259,71 @@
         if (!ok) entry.iframe.setAttribute('credentialless', '');
         entry.iframe.src = target;
       });
-    } else {
+      return;
+    }
+
+    // 外部站点优先走原生 WebView2（独立持久 profile，登录可跨刷新）；
+    // 代理/helper 不可用时回退 credentialless iframe。
+    if (tryNativeOpen(entry.config.url)) {
+      entry.nativeActive = true;
+      entry.loaded = true;
+      setExternalNote(entry, true);
+      if (entry.iframe.src && entry.iframe.src !== 'about:blank') entry.iframe.src = 'about:blank';
+      return;
+    }
+    entry.nativeActive = false;
+    setExternalNote(entry, false);
+    if (!entry.loaded || !entry.iframe.src || entry.iframe.src === 'about:blank') {
       entry.iframe.src = entry.config.url;
+      entry.loaded = true;
     }
   }
 
   function closePanel() {
     if (!active) return;
+    if (!active.config.local && active.nativeActive) nativeHide();
     active.panel.classList.remove('open');
     active.tab.classList.remove('active');
     active = null;
   }
 
-  /** 释放外部 iframe（不销毁应用 iframe）。 */
+  /** 释放外部 iframe（不销毁应用 iframe；原生模式没有 iframe）。 */
   function unloadExternal(entry) {
-    if (entry.config.local) return;
+    if (entry.config.local || entry.nativeActive) return;
     entry.iframe.src = 'about:blank';
     entry.loaded = false;
+  }
+
+  function setExternalNote(entry, nativeMode) {
+    if (!entry.note) return;
+    entry.note.textContent = nativeMode
+      ? english
+        ? 'Native WebView2 · login persists'
+        : '原生 WebView2 · 登录可持久保存'
+      : english
+        ? 'Embedded preview · login lasts this session only'
+        : '内嵌预览 · 登录仅本次会话有效';
+  }
+
+  /** 通过本地代理控制原生 WebView2 helper；同步 XHR 保持用户手势。 */
+  function postProxy(path, payload) {
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', PROXY_BASE + path, false);
+      xhr.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
+      xhr.send(JSON.stringify(payload || {}));
+      return xhr.status >= 200 && xhr.status < 300;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function tryNativeOpen(url) {
+    return postProxy('/native/open', { url: url });
+  }
+
+  function nativeHide() {
+    postProxy('/native/hide', {});
   }
 
   /**
@@ -312,7 +374,7 @@
   function openInBrowser(url) {
     try {
       var xhr = new XMLHttpRequest();
-      xhr.open('POST', 'http://127.0.0.1:17329/open', false);
+      xhr.open('POST', PROXY_BASE + '/open', false);
       xhr.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
       xhr.send(JSON.stringify({ url: url }));
       if (xhr.status >= 200 && xhr.status < 300) return;

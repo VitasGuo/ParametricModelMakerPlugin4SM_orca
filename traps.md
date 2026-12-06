@@ -5,6 +5,44 @@
 
 ---
 
+## #54 原生 WebView2 嵌入 Orca：WinForms 重父化失败、UI 线程报错、被 Flutter 盖住 ✅ 已修
+
+**现象**
+为了让 Snapmaker Lab / 混元 3D 内嵌且持久登录，尝试启动一个 WebView2 helper 嵌进 Orca：
+1. 用 WinForms Form + `SetParent(form.Handle, orcaHwnd)`：`GetParent` 返回的不是 Orca，
+   而是一个 595526 之类的隐藏窗口；窗体不显示或只出现 100×100 空白。
+2. 直接用 `CreateCoreWebView2ControllerAsync(orcaHwnd)` 后设置 `RasterizationScale`：
+   `NotImplementedException: Unable to cast to ICoreWebView2Controller3`。
+3. 在 `Application.Run()` 之前调用 async 初始化：设置 `Bounds` 报
+   `CoreWebView2Controller members can only be accessed from the UI thread`。
+4. 初始化成功后页面仍被 Orca 的 Flutter 内容盖住，看不到 WebView2。
+
+**根因**
+- .NET WinForms 会把 Form 挂到线程的 **parking window**，跨进程 `SetParent` 不能
+  真正把 Form 变成 Orca 的子窗口；不要用 Form 做宿主。
+- `RasterizationScale` 需要 `ICoreWebView2Controller3`，本机 WebView2 Runtime
+  （158.0.4370.61）与 SDK 1.0.4370.26 组合下不支持；`Bounds` 已经能按物理像素定位。
+- `CoreWebView2Controller` 是 UI 线程对象；在 WinForms 消息循环/SynchronizationContext
+  建立之前调用 async，await 后会被调度到线程池。
+- WebView2 创建的真正子窗口是 `Chrome_WidgetWin_0`，默认 Z-order 在 Flutter
+  的 WebView2 之后。
+
+**解决方案**
+`orca-plugin/native/NativeHost.cs`：
+- 不使用 Form 重父化，直接
+  `CoreWebView2Environment.CreateCoreWebView2ControllerAsync(orcaHwnd)`。
+- 用隐藏的 1×1 pump Form + `pump.Load` 里启动 async 初始化，保证 await 回到 UI 线程；
+  去掉 `RasterizationScale`。
+- `EnumChildWindows(orcaHwnd)` 按当前进程 ID 找类名 `Chrome_WidgetWin_0`，
+  `SetWindowPos(hwnd, HWND_TOP, ..., SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)` 置顶；
+  每 300ms 重新定位/置顶。
+- 宿主窗口最小化时客户区为 0，helper 启动前需确保 Orca 可见；安装器重启 Orca 改用
+  `explorer.exe <exe>`，避免管理员安装器把 Orca 拉成高完整性进程（用户级 helper 无法嵌入）。
+- 控制用 `native-command.json` / `native-status.json` 文件协议；代理在 spawn 新 helper
+  前先删除旧 status，避免旧 `ready:true` 让 `/native/open` 误判成功。
+
+---
+
 ## #52 Orca 内刷新丢 API Key / 项目 / 登录：credentialless iframe 是临时存储；只给文档补 COEP 还不行 ✅ 已修
 
 **现象**
@@ -34,6 +72,8 @@
 - 外部 iframe 保持 credentialless；面板加「在浏览器打开」；`local-proxy.mjs`
   新增 `POST /open`（https + 域名白名单，`explorer.exe` 调系统浏览器），
   插件与工作台外部工具页都优先走它，持久登录。
+- beta.10 起外部标签默认改用**原生 WebView2 子窗口**（独立持久 profile，登录可持久），
+  只有原生 helper 不可用时才回退 credentialless iframe（见 #54）。
 - 验证：mock COEP 页面中 app iframe 无 credentialless、localStorage 跨 reload 保留；
   「高足碗」编译 173 ms / 942 面；外部 iframe 仍带 credentialless。
 

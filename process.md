@@ -5,7 +5,51 @@
 给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
 浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
 
-## 当前版本：v0.8.0-beta.9（Orca 内存储持久化 + 渲染性能）
+## 当前版本：v0.8.0-beta.10（外部站点原生 WebView2 持久登录）
+
+### v0.8.0-beta.10 已完成
+
+用户要求外部站点「内嵌预览 + 跨刷新保持登录」，并询问能否捞浏览器 Cookie。
+调研结论：Cookie 按域名隔离 + credentialless iframe 规范上不携带 Cookie，捞 Cookie
+无法直接生效；去掉 Orca 的 COEP 会让 Flutter 失去 crossOriginIsolated 并显示
+「加载失败」（已实测）。因此按用户选择落地**原生 WebView2 子窗口**：
+
+- `orca-plugin/native/NativeHost.cs`（新增）：独立进程 helper，用
+  `CoreWebView2Environment.CreateCoreWebView2ControllerAsync(Orca 主窗口 HWND)`
+  把 WebView2 直接嵌进 Orca 内容区（x=侧栏 262 CSS，其余铺满）；
+  独立持久 profile `%LOCALAPPDATA%\...\native-webview2`，外部站点是**第一方上下文**，
+  Cookie/localStorage 跨 Orca 刷新/重启保留。
+- helper 控制：`local-proxy.mjs` 新增 `POST /native/open|hide|close` 与
+  `GET /native/status`；通过 `native-command.json` / `native-status.json`
+  文件协议（seq + 300ms 轮询）控制。open 等待 ready 再回 200；
+  helper 不可用 / WebView2 初始化失败时插件回退 credentialless iframe。
+- `plugin.js`：外部标签优先 `tryNativeOpen(url)`，成功则 iframe 保持 about:blank；
+  切回应用标签 / 关闭面板调用 `/native/hide`（保留页面与登录）；
+  启动时先 hide 残留窗口；外部栏文案区分「原生 WebView2 · 登录可持久保存」
+  与回退的「内嵌预览 · 登录仅本次会话有效」。
+- `install.ps1`：安装时复制 WebView2 SDK DLL，并用 Windows 自带 `csc.exe`
+  编译 helper 到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca\ModelLabNative.exe`；
+  编译失败只警告，插件回退 iframe。`install-common.psm1` 的重启 Orca 改为
+  通过 `explorer.exe` 以普通用户身份启动（高完整性 Orca 无法被用户级 helper 嵌入），
+  并修复隐藏代理命令行读不到时无法停止旧代理的问题。
+
+**验证**
+- 原生 helper 成功嵌入 `example.com` 与 `https://space.snapmaker.cn/lab`：
+  截图确认覆盖 Orca 内容区、左侧三个插件标签仍可见；WebView2 子窗口
+  `Chrome_WidgetWin_0` 已置顶；open/hide/close 指令与 status 文件全部正常。
+- `POST /native/open` 经代理启动 helper 并等待 ready；`/native/hide` 后
+  status.visible=false；`/native/close` 后进程退出。
+- 插件 mock 验证：Snapmaker Lab 面板提示「原生 WebView2 · 登录可持久保存」，
+  外部 iframe src=about:blank（未加载 credentialless 页面）；切 AI 标签后
+  native 隐藏，切回后恢复。
+- `node --check` plugin.js / model-lab-sw.js / local-proxy.mjs ✓；
+  `NativeHost.cs` 用 .NET Framework csc 编译通过（生成的 exe 不入库，安装时编译）
+- `npm run typecheck` ✓、25 个测试文件 / **187 项** ✓（orca-plugin 静态回归 5 项）、
+  `npm run build` ✓（dist 已含 beta.10，版本先于构建更新）；
+  `install.ps1` / `install-common.psm1` Parser 校验通过且保持 UTF-8 BOM
+
+**遗留**：原生 helper 需要 Orca 以普通用户权限运行；安装器已改为 explorer 启动，
+用户从开始菜单手动启动也满足。若 Orca 未来改进程名/窗口结构，helper 需同步调整。
 
 ### v0.8.0-beta.9 已完成
 
@@ -1179,6 +1223,13 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.10（2026-12-06）
+- 外部站点改为原生 WebView2 子窗口：独立持久 profile，Snapmaker Lab / 混元 3D
+  登录跨 Orca 刷新/重启保留；不可用时回退 credentialless iframe（traps #54）
+- 本地代理新增 /native/open|hide|close|status；安装器用 csc 编译 helper 并复制
+  WebView2 SDK；重启 Orca 改用 explorer 保持普通用户完整性
+- 详见顶部 v0.8.0-beta.10 小节
 
 #### v0.8.0-beta.9（2026-12-06）
 - 修复 Orca 内刷新丢 API Key / 项目 / 登录：应用 iframe 改用同源 SW 补 COEP，

@@ -11,6 +11,8 @@
 
 import http from 'node:http';
 import https from 'node:https';
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const PORT = Number(process.env.MODEL_LAB_PROXY_PORT || 17329);
@@ -34,6 +36,15 @@ const OPEN_HOSTS = new Set([
   'www.meshy.ai',
 ]);
 
+/** 原生 WebView2 helper（安装脚本编译）与指令/状态文件。 */
+const APP_DIR = path.join(
+  process.env.LOCALAPPDATA || process.env.USERPROFILE || '.',
+  'ParametricModelMaker4SM_orca'
+);
+const NATIVE_EXE = path.join(APP_DIR, 'ModelLabNative.exe');
+const NATIVE_COMMAND = path.join(APP_DIR, 'native-command.json');
+const NATIVE_STATUS = path.join(APP_DIR, 'native-status.json');
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
@@ -51,6 +62,42 @@ const server = http.createServer((req, res) => {
     json(res, 200, { ok: true, service: 'model-lab-proxy' });
     return;
   }
+  if (req.method === 'GET' && req.url === '/native/status') {
+    json(res, 200, readNativeStatus() || { ready: false });
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/native/open') {
+    readSmallBody(req, res, (text) => {
+      let payload;
+      try {
+        payload = JSON.parse(text || '{}');
+      } catch {
+        json(res, 400, { error: 'Invalid JSON' });
+        return;
+      }
+      const raw = payload && typeof payload.url === 'string' ? payload.url : '';
+      const target = validateOpenUrl(raw);
+      if (!target) {
+        json(res, 403, { error: `URL not allowed: ${raw}` });
+        return;
+      }
+      if (!ensureNativeHost()) {
+        json(res, 503, { error: 'Native WebView2 helper unavailable' });
+        return;
+      }
+      writeNativeCommand('open', target.href);
+      // 首次启动 helper 需要 1~2 秒初始化 WebView2；等 ready 再回 200，
+      // 超时则让插件回退 credentialless iframe。
+      respondWhenNativeReady(res, Date.now() + 4500);
+    });
+    return;
+  }
+  if (req.method === 'POST' && (req.url === '/native/hide' || req.url === '/native/close')) {
+    const action = req.url === '/native/hide' ? 'hide' : 'close';
+    writeNativeCommand(action);
+    json(res, 200, { ok: true });
+    return;
+  }
   if (req.method === 'POST' && req.url === '/open') {
     readSmallBody(req, res, (text) => {
       let payload;
@@ -61,21 +108,9 @@ const server = http.createServer((req, res) => {
         return;
       }
       const raw = payload && typeof payload.url === 'string' ? payload.url : '';
-      let target;
-      try {
-        target = new URL(raw);
-      } catch {
-        json(res, 400, { error: 'Invalid url' });
-        return;
-      }
-      if (
-        target.protocol !== 'https:' ||
-        !OPEN_HOSTS.has(target.hostname) ||
-        target.username ||
-        target.password ||
-        (target.port && target.port !== '443')
-      ) {
-        json(res, 403, { error: `URL not allowed: ${target.href}` });
+      const target = validateOpenUrl(raw);
+      if (!target) {
+        json(res, 403, { error: `URL not allowed: ${raw}` });
         return;
       }
       const explorer = `${process.env.SystemRoot || 'C:\\Windows'}\\explorer.exe`;
@@ -189,6 +224,120 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Model Lab proxy listening on http://${HOST}:${PORT}/proxy`);
 });
+
+/** 校验外部站点 URL（https + 白名单 + 默认端口）。 */
+function validateOpenUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    target.protocol !== 'https:' ||
+    !OPEN_HOSTS.has(target.hostname) ||
+    target.username ||
+    target.password ||
+    (target.port && target.port !== '443')
+  ) {
+    return null;
+  }
+  return target;
+}
+
+/** 读取原生 WebView2 helper 的状态文件。 */
+function readNativeStatus() {
+  try {
+    return JSON.parse(fs.readFileSync(NATIVE_STATUS, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 确保原生 helper 在运行；缺失 exe 时返回 false，插件回退 iframe。 */
+function ensureNativeHost() {
+  if (!fs.existsSync(NATIVE_EXE)) return false;
+  const status = readNativeStatus();
+  if (status && isPidAlive(Number(status.pid)) && Date.now() - Number(status.ts || 0) < 5000) {
+    return true;
+  }
+  // 旧状态文件可能停在 ready=true；先删掉，避免新 helper 初始化前误判成功
+  try {
+    fs.unlinkSync(NATIVE_STATUS);
+  } catch {
+    // ignore
+  }
+  try {
+    fs.mkdirSync(APP_DIR, { recursive: true });
+    const child = spawn(NATIVE_EXE, [], {
+      cwd: APP_DIR,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    // spawn 异步报错不能成为未捕获的 'error'
+    child.on('error', (error) => console.error('[native] spawn error:', error.message));
+    child.unref();
+    return true;
+  } catch (error) {
+    console.error('[native] spawn failed:', error.message);
+    return false;
+  }
+}
+
+/** 等 helper 写完 ready 状态再响应；超时返回 503 供插件回退。 */
+function respondWhenNativeReady(res, deadline) {
+  const status = readNativeStatus();
+  if (status && status.ready) {
+    json(res, 200, { ok: true, mode: 'native' });
+    return;
+  }
+  if (status && status.error) {
+    json(res, 503, { error: status.error });
+    return;
+  }
+  if (Date.now() > deadline) {
+    json(res, 503, { error: 'Native WebView2 helper not ready' });
+    return;
+  }
+  setTimeout(() => respondWhenNativeReady(res, deadline), 200);
+}
+
+let nativeSeq = 0;
+
+/** 写指令文件（seq 递增，helper 每 300ms 轮询）。 */
+function writeNativeCommand(action, url) {
+  try {
+    fs.mkdirSync(APP_DIR, { recursive: true });
+    const seq = Date.now() * 1000 + (nativeSeq++ % 1000);
+    const payload = JSON.stringify({ seq, action, url: url || '' });
+    const tmp = `${NATIVE_COMMAND}.tmp`;
+    fs.writeFileSync(tmp, payload, 'utf8');
+    try {
+      fs.renameSync(tmp, NATIVE_COMMAND);
+    } catch {
+      fs.writeFileSync(NATIVE_COMMAND, payload, 'utf8');
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        // ignore
+      }
+    }
+  } catch (error) {
+    console.error('[native] command write failed:', error.message);
+  }
+}
 
 /** 读取 /open 的小请求体（16KB 上限）。 */
 function readSmallBody(req, res, done) {

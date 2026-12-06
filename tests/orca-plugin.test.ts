@@ -42,4 +42,35 @@ describe('Orca 插件资源（beta.9 存储与性能修复）', () => {
     expect(proxy).toContain("req.url === '/open'");
     expect(proxy).toContain("target.protocol !== 'https:'");
   });
+
+  it('原生 WebView2 helper、代理接口与插件调用齐全', () => {
+    const native = readPluginFile('native/NativeHost.cs');
+    expect(native).toContain('CreateCoreWebView2ControllerAsync');
+    expect(native).toContain('native-command.json');
+    expect(native).toContain('native-status.json');
+
+    const proxy = readPluginFile('local-proxy.mjs');
+    expect(proxy).toContain("req.url === '/native/open'");
+    expect(proxy).toContain("req.url === '/native/hide'");
+    expect(proxy).toContain('ensureNativeHost');
+    expect(proxy).toContain('respondWhenNativeReady');
+
+    const plugin = readPluginFile('plugin.js');
+    expect(plugin).toContain("postProxy('/native/open'");
+    expect(plugin).toContain("postProxy('/native/hide'");
+    expect(plugin).toContain('entry.nativeActive');
+
+    const install = readPluginFile('install.ps1');
+    expect(install).toContain('ModelLabNative.exe');
+    expect(install).toContain('Microsoft.Web.WebView2.Core.dll');
+
+    const core = readFileSync(
+      new URL('../orca-plugin/native/Microsoft.Web.WebView2.Core.dll', import.meta.url)
+    );
+    const loader = readFileSync(
+      new URL('../orca-plugin/native/WebView2Loader.dll', import.meta.url)
+    );
+    expect(core.byteLength).toBeGreaterThan(100_000);
+    expect(loader.byteLength).toBeGreaterThan(50_000);
+  });
 });
