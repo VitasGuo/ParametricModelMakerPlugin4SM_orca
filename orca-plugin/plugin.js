@@ -244,7 +244,7 @@
       '  width:100%;height:' + CONFIG.tabHeight + 'px;box-sizing:border-box;flex:0 0 auto;',
       '  border:0;border-radius:0 8px 8px 0;background:transparent;color:#35373b;',
       '  display:flex;align-items:center;gap:5px;padding:0 16px 0 42px;',
-      '  font:400 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;',
+      '  font:400 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;',
       '  cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s,opacity .15s;',
       '}',
       '.ml-orca-tab:hover{background:#f3f6fb;}',
@@ -252,7 +252,7 @@
       '.ml-orca-tab[aria-busy="true"]{opacity:.6;}',
       '.ml-orca-tab .ml-icon{width:18px;height:18px;display:flex;align-items:center;justify-content:center;flex:0 0 18px;opacity:.78;}',
       '.ml-orca-tab.active .ml-icon{opacity:1;}',
-      '.ml-orca-tab .ml-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.ml-orca-tab .ml-label{line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.ml-orca-tab.unconfigured .ml-label{opacity:.72;}',
       '.ml-orca-tab .ml-tab-edit{',
       '  margin-left:auto;flex:0 0 auto;width:22px;height:22px;padding:0;border:0;border-radius:5px;',
@@ -520,7 +520,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '1.0.1';
+  var appBuildTag = '1.0.2';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);

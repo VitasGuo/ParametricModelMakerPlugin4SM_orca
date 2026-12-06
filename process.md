@@ -7,7 +7,27 @@
 工作台（一句话生成可打印的 OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、
 导出 STL / 3MF），并保留可独立部署的静态网页工作台。
 
-## 当前版本：v1.0.1（界面语言跟随 Orca）
+## 当前版本：v1.0.2（顶栏 +2px、标签文字行高修复）
+
+### v1.0.2 已完成
+
+1. **WebView 顶部下移 2px**
+   - `NativeHost.cs` 的 `TopChromeCss` 从 64.0 调回 66.0；
+   - 底栏 `FooterCss = 24.0` 保持不变。
+2. **侧栏标签文字被裁切**
+   - 根因：标签 `font` 行高为 `1`（13px），而 `.ml-label` 又有
+     `overflow:hidden`，中文字形底部超出 line box 被裁掉；
+   - 修复：标签 font 改为 `13px/1.4`，`.ml-label` 增加 `line-height:1.4`；
+     47px 行高内仍垂直居中，文字完整显示。
+3. 版本 1.0.2；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步。
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 185 项）
+- `npm run build` ✓
+- `csc` 编译 `NativeHost.cs` ✓
+- 测试断言：`TopChromeCss = 66.0`、`FooterCss = 24.0`、
+  `font:400 13px/1.4`、`.ml-label{line-height:1.4`
 
 ### v1.0.1 已完成
 
@@ -94,7 +114,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 - **原生嵌入**：`CreateCoreWebView2ControllerAsync(Orca 主窗口 HWND)`，不用 WinForms
   `SetParent`；子窗口 `Chrome_WidgetWin_0` 用 `SetWindowPos(HWND_TOP)` 置顶。
-- **定位**：侧栏 262 CSS px；顶部 64 CSS px；外部 controller 底部 24 CSS px 给底栏；
+- **定位**：侧栏 262 CSS px；顶部 66 CSS px；外部 controller 底部 24 CSS px 给底栏；
   全部按 DPI 缩放。
 - **标签切换**：只 show / hide，不导航；App 当前项目 / 对话不重载。
 - **持久登录**：App 与外部站点各一个持久 profile；外部站点是第一方上下文。
@@ -108,21 +128,27 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 ## 验证
 
 - `npm run typecheck` ✓
-- `npm test` ✓：24 个测试文件 / **184 项**
-- `npm run build` ✓（dist 已含 v1.0.0）
+- `npm test` ✓：24 个测试文件 / **185 项**
+- `npm run build` ✓（dist 已含 v1.0.2）
 - `csc` 编译 `NativeHost.cs` ✓
 - 测试断言：
   - 10 标签顺序：Space → Lab → 论坛 → 混元 → AI → 自定义 1~5
   - 源码不包含 `makerworld` / `MakerWorld` / `MakerLab`
   - 自定义标签数量 5、配置键、`target: custom`、`validateCustomUrl`
   - 统一底栏 DOM / 作者 / GPL-2.0 / GitHub URL
-  - `TopChromeCss = 64.0`、`FooterCss = 24.0`、`CalcBounds(bool reserveFooter)`
+  - `TopChromeCss = 66.0`、`FooterCss = 24.0`、`CalcBounds(bool reserveFooter)`
+  - 标签 `font:400 13px/1.4` 与 `.ml-label{line-height:1.4}`
+  - 语言跟随 `/orca/locale`、`isChineseLocale`、`applyLocale`；
+    `detectLang` 非 zh → en
   - build tag 与 package.json 版本同步
 - 代理实测：
   - 固定白名单站点与 GitHub 放行；非白名单返回 403
   - `custom` 允许任意 http / https；`file:` 与带凭据 URL 返回 403
-- 本地 DOM 冒烟：自定义标签配置框弹出 / 保存 / 刷新后恢复；外部页面底栏显示与隐藏；
-  helper 不可用时错误卡正常显示。
+  - `/orca/locale` 读取 `zh_CN` → `zh-CN`；`ORCA_CONF` 覆盖 `ja_JP` → `ja-JP`
+- 本地 DOM 冒烟：
+  - 自定义标签配置框弹出 / 保存 / 刷新后恢复；
+  - 外部页面底栏显示 / 隐藏；helper 不可用时错误卡正常显示；
+  - `ja_JP` 标签全英文、`zh_CN` 标签全中文。
 
 ## 已知边界
 
@@ -139,6 +165,8 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 
 ## 版本历史
 
+- **v1.0.2（2026-12-06）**：WebView 顶部下移 2px（64→66）；标签文字行高 1.4，
+  修复中文底部被裁切。
 - **v1.0.1（2026-12-06）**：界面语言跟随 Orca；中文偏好中文，其他语言英文；
   新增 `/orca/locale`；AI 工作台 locale 跟随；全 UI 中英覆盖。
 - **v1.0.0（2026-12-06）**：移除第三方模型站；自定义标签 5 个；

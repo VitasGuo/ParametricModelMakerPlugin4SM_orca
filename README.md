@@ -6,7 +6,7 @@
 嵌进 Snapmaker Orca 左侧栏：统一持久登录、无 iframe、无额外窗口；同时内置
 「AI 参数化模型」工作台（自然语言 → OpenSCAD → 真实编译 → 3D 预览 → STL / 3MF）。
 
-**版本 / Version**: v1.0.1<br>
+**版本 / Version**: v1.0.2<br>
 **仓库 / Repository**: https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin<br>
 **开发者 / Developer**: VitasGuo · **许可证 / License**: [GPL-2.0-only](LICENSE)
 
@@ -155,7 +155,7 @@ Snapmaker Orca（Flutter Web，COEP: credentialless）
 ```
 
 - **定位**：helper 直接以 Orca 主窗口 HWND 创建 WebView2 controller；左侧让出
-  262 CSS px 侧栏，顶部从 64 CSS px（与 Orca 工具栏下沿对齐）开始。
+  262 CSS px 侧栏，顶部从 66 CSS px（与 Orca 工具栏下沿对齐）开始。
   App 页铺满到底部；外部页面底部让出 24 CSS px，用于插件统一底栏。
 - **标签位置**：原生标签底部 359 px + 预留 3 × 47 px = 500 px 起，每个标签 47 px；
   窗口较矮时标签容器可滚动。

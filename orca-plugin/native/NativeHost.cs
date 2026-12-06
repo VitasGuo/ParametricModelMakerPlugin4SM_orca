@@ -59,7 +59,7 @@ class ModelLabNativeHost
     const uint SWP_SHOWWINDOW = 0x0040;
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
-    const double TopChromeCss = 64.0;
+    const double TopChromeCss = 66.0;
     const double SidebarCss = 262.0;
     // 外部页面底部让出插件统一底栏（24 CSS px）；App 页用自带底栏，不额外让位
     const double FooterCss = 24.0;
