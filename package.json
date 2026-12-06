@@ -1,14 +1,14 @@
 {
-  "name": "parametric-model-maker-plugin4sm-orca",
-  "version": "0.8.0-beta.13",
-  "description": "AI parametric model maker for Snapmaker Orca: standalone OpenSCAD workbench + one-click sidebar plugin.",
+  "name": "snapmaker-orca-webview-sidebar-plugin",
+  "version": "0.8.0-beta.14",
+  "description": "Snapmaker Orca WebView sidebar integration plugin: native WebView2 tabs for AI parametric modeling, Snapmaker Lab/Forum, Tencent Hunyuan 3D, MakerWorld, and MakerLab.",
   "private": true,
   "type": "module",
   "author": "VitasGuo",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/VitasGuo/ParametricModelMakerPlugin4SM_orca.git"
+    "url": "https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin.git"
   },
   "scripts": {
     "dev": "vite",

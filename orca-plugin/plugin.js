@@ -3,9 +3,10 @@
  *
  * 由 install.ps1 注入到 /web/flutter_web/index.html。
  * Flutter 的标签栏是 canvas 绘制，没有 DOM 插件 API，所以这里用
- * 固定定位的 overlay 在左侧原生标签（登录后共 4 项）下方增加五个标签：
+ * 固定定位的 overlay 在左侧原生标签（登录后共 4 项）下方增加六个标签：
  * - AI 参数化模型：本地 /web/flutter_web/model-lab/index.html；
  * - Snapmaker Lab：https://space.snapmaker.cn/lab；
+ * - Snapmaker 论坛：https://forum.snapmaker.com/；
  * - 腾讯混元 3D：腾讯混元 3D 创作工作台；
  * - MakerWorld：https://makerworld.com.cn/zh；
  * - MakerLab：https://makerworld.com.cn/zh/makerlab?from=navbar。
@@ -52,6 +53,12 @@
     '<path d="M3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3Z"></path>' +
     '</svg>';
 
+  var ICON_FORUM =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M21 11.6a8.4 8.4 0 0 1-8.5 8.3 9.2 9.2 0 0 1-3.1-.6L4 21l1.5-4.1A8 8 0 0 1 3.6 11.6 8.4 8.4 0 0 1 12 3.3a8.4 8.4 0 0 1 9 8.3Z"></path>' +
+    '<path d="M8.4 9.6h7.2M8.4 13.2h4.6"></path>' +
+    '</svg>';
+
   var ICON_CUBE =
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
     '<path d="M12 2.8 3.8 7.5v9L12 21.2l8.2-4.7v-9L12 2.8Z"></path>' +
@@ -79,6 +86,14 @@
         url: 'https://space.snapmaker.cn/lab',
         local: false,
         icon: ICON_LAB,
+      },
+      {
+        id: 'snapmaker-forum',
+        label: 'Snapmaker 论坛',
+        labelEn: 'Snapmaker Forum',
+        url: 'https://forum.snapmaker.com/',
+        local: false,
+        icon: ICON_FORUM,
       },
       {
         id: 'hunyuan-3d',
@@ -301,7 +316,7 @@
 
   // 固定 build tag：普通 Orca 页面刷新不换 URL，原生 App 不重载；
   // 只有插件升级（install.bat 替换 plugin.js）时才改变，顺便刷掉旧 index 缓存。
-  var appBuildTag = '0.8.0-beta.13';
+  var appBuildTag = '0.8.0-beta.14';
 
   function appEntryUrl() {
     var url = new URL('/web/flutter_web/model-lab/index.html', window.location.href);

@@ -1,11 +1,39 @@
-# ParametricModelMakerPlugin4SM_orca 进度
+# Snapmaker Orca WebView 侧栏集成插件 进度
 
 ## 项目目标
 
-给 Snapmaker Orca 提供「AI 参数化模型」能力：一句话生成可打印的 OpenSCAD 模型，
-浏览器内真实编译、3D 预览、调参、导出 STL / 3MF；同时保留可独立部署的静态网页工作台。
+把 Snapmaker 生态与常用 3D 网页作为原生 WebView2 标签集成进 Snapmaker Orca 左侧栏，
+统一持久登录、无 iframe；同时内置「AI 参数化模型」工作台（一句话生成可打印的
+OpenSCAD 模型，浏览器内真实编译、3D 预览、调参、导出 STL / 3MF），并保留可独立部署的
+静态网页工作台。
 
-## 当前版本：v0.8.0-beta.13（纯原生五标签：去 iframe / 去 SW）
+## 当前版本：v0.8.0-beta.14（六标签 + 仓库重定位）
+
+### v0.8.0-beta.14 已完成
+
+用户要求集成 Snapmaker 论坛，并把仓库改名为「webview 侧栏集成插件」、按新定位重写文档。
+
+- 新增 Snapmaker 论坛标签：`https://forum.snapmaker.com/`
+  - 标签顺序：AI 参数化模型 → Snapmaker Lab → Snapmaker 论坛 → 腾讯混元 3D →
+    MakerWorld → MakerLab
+  - `local-proxy.mjs` 的 `OPEN_HOSTS` 增加 `forum.snapmaker.com`
+- 仓库重定位：
+  - GitHub 仓库改名为 `snapmaker-orca-webview-sidebar-plugin`
+    （GitHub 仓库名只允许 ASCII，故使用英文名；描述同步更新）
+  - `package.json` / `package-lock.json` 的 name、version、repository 同步
+  - `src/version.ts` 的 `REPO_URL`、README 链接同步
+- 文档重写：
+  - 顶层 `README.md` 按「WebView 侧栏集成插件」重写：六标签、原生 WebView2 架构、
+    安装 / 使用 / 开发 / 限制
+  - `orca-plugin/README.md` 按新定位重写技术说明（标签表、helper、协议、定位、错误卡）
+- 版本 0.8.0-beta.14；`plugin.js` 的 `appBuildTag` 与 `package.json` 同步
+
+**验证**
+- `npm run typecheck` ✓
+- `npm test` ✓（24 个测试文件 / 184 项）
+- `npm run build` ✓
+- 测试断言：六标签 ID / 论坛 URL / 白名单包含 `forum.snapmaker.com` /
+  build tag 与 package.json 同步
 
 ### v0.8.0-beta.13 已完成
 
@@ -1304,12 +1332,19 @@ review 后仍保留的已知取舍（不算 bug，写在这里避免下次重复
     30.0 × 30.0 × 30.0 mm；体积 26.97 cm³`，模型可见
   - 429 限流由 `postJson` 退避重试覆盖（traps #17）
 - 本地代理浏览器 POST 修复（traps #20）：单 ACAO 头，返回 200
-- GitHub：`https://github.com/VitasGuo/ParametricModelMakerPlugin4SM_orca`（public，main，GPL-2.0）
+- GitHub：`https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin`
+  （public，main，GPL-2.0；原名 `ParametricModelMakerPlugin4SM_orca`）
 - 真实 Program Files 安装：用户执行 install.bat 成功（UAC 提权），
   `resources/web/flutter_web/model-lab/plugin.js` 更新为 v0.3.0，index.html 注入 1 处 marker，
   本地代理已安装到 `%LOCALAPPDATA%\ParametricModelMaker4SM_orca` 并监听 17329；标签与加载正常
 
 ### 版本历史
+
+#### v0.8.0-beta.14（2026-12-06）
+- 新增 Snapmaker 论坛标签（`forum.snapmaker.com`），六标签纯原生 WebView2
+- 仓库改名为 `snapmaker-orca-webview-sidebar-plugin`，package / REPO_URL 同步
+- README 与 orca-plugin/README 按「WebView 侧栏集成插件」定位全部重写
+- 详见顶部 v0.8.0-beta.14 小节
 
 #### v0.8.0-beta.13（2026-12-06）
 - 插件去 iframe / 去 Service Worker：五个标签全部走原生 WebView2，

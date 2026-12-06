@@ -1,84 +1,97 @@
-# 【开源分享】给 Snapmaker Orca 装上 AI 参数化建模：一句话生成可打印的 OpenSCAD 模型
+# 【开源分享】给 Snapmaker Orca 装上六个侧栏标签：Lab、论坛、混元、MakerWorld、MakerLab 与 AI 参数化建模
 
-> 论坛发布稿 · 基于 v0.7.0-beta.12 · 2026-10-31
-> 发布时建议配 3~5 张截图：① Orca 左侧栏里的「AI 参数化模型」标签；② 一句提示词生成模型的整体界面；③ 参数面板拖动实时改模型；④ 装配体分件导出列表；⑤ 范例库侧栏。
+> 论坛发布稿 · 基于 v0.8.0-beta.14 · 2026-12-06
+> 发布时建议配 4~6 张截图：① Orca 左侧六个插件标签；② MakerWorld 首页；③ MakerLab 3D Studio；
+> ④ Snapmaker 论坛；⑤ AI 参数化模型工作台；⑥ 参数面板 / 导出 STL。
 
 ---
 
 ## 它是什么
 
-**一句话描述：** 在 Snapmaker Orca 里（或直接在浏览器里）用自然语言描述你想要的模型，AI 写出 OpenSCAD 源码，浏览器内**真实编译**、3D 预览、滑杆调参，最后导出 STL / 3MF，拿进切片器就能打印。
+一个给 **Snapmaker Orca** 用的开源侧栏集成插件：在 Orca 左侧原生标签下方增加六个标签，
+把 Snapmaker 生态与常用 3D 网页直接放进打印机软件里：
 
-比如输入：
+- **AI 参数化模型**：一句话生成可打印的 OpenSCAD 模型，真实编译、3D 预览、滑杆调参、导出 STL / 3MF；
+- **Snapmaker Lab**：`space.snapmaker.cn/lab`；
+- **Snapmaker 论坛**：`forum.snapmaker.com`；
+- **腾讯混元 3D**：文 / 图生 3D 工作台；
+- **MakerWorld**：模型社区；
+- **MakerLab**：MakerWorld 3D Studio。
+
+所有页面都跑在**原生 WebView2** 里，登录状态跨 Orca 刷新 / 重启保留，不丢配置、不丢账号。
+
+## 为什么不是 iframe
+
+Orca 的界面是 Flutter canvas，且主页面强制 `COEP: credentialless`。普通 iframe 过不了 COEP；
+`credentialless` iframe 又是「空 Cookie / 临时存储」上下文，刷新必丢登录——这正是很多内嵌
+方案「一刷新就退出登录」的原因。
+
+这个插件换了一个基座：本地代理启动一个原生 WebView2 helper，直接嵌进 Orca 内容区：
+
+- App 与外部站点各一个 WebView2 controller + 独立持久 profile；
+- 切标签只 show / hide，不导航，不重载；
+- 外部站点是独立第一方上下文，Cookie / localStorage 正常持久；
+- 不再使用 iframe，也不再需要 Service Worker；
+- helper 不可用时显示错误卡（重试 / 在浏览器打开），不会静默失败。
+
+## AI 参数化模型
+
+这是插件里唯一一个「自己写的网页」，也是项目的起点：
 
 > 「做一个仿瓷器的高足碗，碗口直径 90mm，带参数可以调高度和碗口大小」
 
-得到的不是一张效果图，而是一份**带参数面板的 OpenSCAD 源码**——不满意可以在右边拖滑杆微调，想看实现可以切到源码页直接改，全程模型都真实编译、真实预览。
+得到不是一张效果图，而是一份**带参数面板的 OpenSCAD 源码**：右边拖滑杆实时改模型，
+切到源码页可以直接改，全程真实编译、真实预览，最后导出 STL / 3MF。
 
-项目是开源的（GPL-2.0），GitHub 地址在文末。分成两种用法，同一套代码：
+核心思路是让模型对结果负责：
 
-1. **独立网页工作台**：纯静态页面，浏览器直开，可部署、可 iframe 嵌入；
-2. **Orca 侧边栏插件**：双击 install.bat 一键装进 Snapmaker Orca，左侧栏多出第四个标签「AI 参数化模型」。
+- **真引擎验证**：每次生成都用 OpenSCAD WASM 真实编译，编译失败 / 空模型自动重试；
+- **网格结构审计**：开放边、埋床 / 悬空、未声明多实体都会带实测值打回修复；
+- **特征清单与形状审核**：AI 先列每个特征怎么实现，再用三视图逐项核对；
+- **标准件模块库**：M3~M12 螺栓 / 螺母 / 垫圈经过装配校验，牙距与间隙自动查表；
+- **装配体分件导出**：多件模型自动拆成独立实体，逐件导出 STL。
 
-## 为什么不是又一个"AI 生成 3D 玩具"
-
-市面上的 AI 建模工具大多输出 STL 就完事了，模型"看着像"但一到切片就露馅——破面、悬空、件件粘死。这个项目的核心思路是：**让模型对结果负责**。
-
-- **真引擎验证，不是近似求值**：每次生成都用 OpenSCAD WASM 真实编译（OpenSCAD 官方引擎的浏览器移植），编译失败、空模型直接打回重试；
-- **网格结构审计**：对真实网格检查开放边（破面）、埋床/悬空、未声明的多实体——坏模型带实测值（比如"1479 条开放边"）自动回喂给 AI 重抽修复，最多自动修 2 轮，连败才交回用户；
-- **特征清单强制兑现**：AI 动手前必须先列"用户点名的每个特征怎么实现"，形状审核再拿三视图逐项核对。"多格收纳盒"生成成单腔盒子、"体素哈利法塔"生成成佛塔这类翻车，会被审核判 fail 并自动修复；
-- **标准件模块库**：公制螺纹螺栓、螺母、垫圈不是每次重画牙型，而是装配校验过的模块；M3~M12 全尺寸用布尔交集实测"真的能拧上"，牙距、间隙自动查表缩放；
-- **特征级尺寸核验**：AI 可以声明孔径 / 牙距 / 齿数 / 中心距，引擎对真实网格做射线测量，超差就带实测值打回重抽；
-- **渐开线齿轮模块**：模数 / 齿数 / 20° 压力角，中心距按公式硬约束，做齿轮对不再是"两个带齿的圆盘"。
-
-一句话总结：**它把"AI 抽卡"变成了"AI 抽卡 + 机器裁判验卡 + 不合格自动重抽"**。
-
-## 主要功能
-
-- 自然语言建模（支持修改现有模型、调参数）
-- 对话可附最多 3 张参考图（视觉模型可用，纯文本模型会明确提示看不到图）
-- 图片转像素画：选一张图自动生成 OpenSCAD 浮雕 / 拼豆源码
-- 50 个范例库：容器、收纳、装配配合、齿轮、放样曲面、点阵晶格、体素地标塔……搜索 / 分类 / 一键载入，全部真实引擎回归过
-- 装配体分件导出：多件并排的模型自动拆成独立实体，逐件看尺寸 / 体积，单独或批量导出 STL
-- 批量变体：一次生成多组参数并排编译对比
-- 参数面板：按 Customizer 注释自动生成滑杆 / 枚举 / 开关，参数走 `-D` 覆盖，不改源码
-- 3D 预览：等轴 / 正 / 顶 / 右视角、线框、截图
-- 历史版本自动快照、运行日志、项目 JSON 存档
-- 中英双语界面，一键切换
+此外还有 50 个真实引擎回归过的范例、图片转像素画、批量变体、历史版本、中英双语。
 
 ## 上手：3 分钟
 
-1. 下载仓库，双击 `orca-plugin\install.bat`（Windows 10/11，需 Node.js 18+）；
-2. 脚本自动提权、定位 Orca、安装本地代理、注入插件、重启 Orca；
-3. 打开 Orca → 左侧栏「AI 参数化模型」→ 右上角设置填 API Key；
-4. 左边对话框描述需求，右边调参数，满意后导出 STL / 3MF。
+1. 下载仓库，双击 `orca-plugin\install.bat`（Windows 10/11，需 Node.js 18+，UAC 提权）；
+2. 脚本自动定位 Orca、安装本地代理、编译原生 WebView2 helper、注入插件并重启；
+3. 打开 Orca，左侧出现六个标签；
+4. 外部站点首次在窗口内登录即可，之后会一直记住；
+5. AI 参数化模型首次点右上角「设置」，填 Provider / 模型 / API Key。
 
-API Key 用你自己的（BYOK），放心用哪家填哪家：
+API Key 用你自己的（BYOK）：
 
-- 国内直连可用：DeepSeek、Kimi、MiniMax
-- 聚合一把梭：OpenRouter（含视觉模型）
-- 视觉模型：GPT-4o、Claude、Gemini、GLM-4V、SenseNova 6.8 等
-- 发烧友：Ollama / LM Studio / vLLM 等自定义 OpenAI 兼容端点
+- 国内直连可用：DeepSeek、Kimi、MiniMax；
+- 聚合：OpenRouter（含视觉模型）；
+- 视觉模型：GPT-4o、Claude、Gemini、GLM-4V、SenseNova 6.8 等；
+- 自定义：Ollama / LM Studio / vLLM 等 OpenAI 兼容端点。
 
-SenseNova、GLM、OpenAI 有浏览器 CORS 限制，安装脚本内置了一个本机代理（只转发白名单域名、不存 Key，安装在 `127.0.0.1:17329`）自动解决。
+SenseNova、GLM、OpenAI 有浏览器 CORS 限制，安装脚本内置本机代理
+（`127.0.0.1:17329`，只转发白名单域名、不存 Key）自动解决。
 
-卸载同样双击 `uninstall.bat`，恢复备份、清理干净。Orca 升级覆盖了页面也没关系，重跑一次 install.bat 即可。
+卸载双击 `uninstall.bat` 即可恢复备份、清理干净。Orca 升级覆盖页面后重跑一次 `install.bat`。
 
-## 技术栈（几行）
+## 技术栈
 
-Vite + TypeScript · OpenSCAD WASM（Manifold 后端）· CodeMirror 6 · Three.js。纯静态前端，无后端，Key 明文存在本机浏览器 localStorage。
+Vite + TypeScript · OpenSCAD WASM（Manifold 后端）· CodeMirror 6 · Three.js ·
+C# / WebView2（原生 helper）· Node.js（本地代理）。
 
 ## 诚实的说明
 
-- 当前是 **Beta 预览版（v0.7.0-beta.12）**：核心建模链路与全部 50 个范例已通过真实引擎 + 结构审计回归，但插件安装脚本与各 AI Provider 的兼容性仍在收集反馈，接口可能调整；
-- 这是**非官方社区项目**，与 Snapmaker 无隶属关系；安装脚本会改 Orca 安装目录下的 index.html（有备份、可恢复），请自行评估风险；
-- API Key 明文存本机浏览器，建议只在个人设备使用，不要把带 Key 的页面公开分享；
-- `openscad.wasm` 约 10.6MB，首次加载需下载；内置字体不含中文，需要中文 `text()` 可在设置里上传系统字体。
+- 当前是 **Beta 预览版（v0.8.0-beta.14）**：六个标签已在 Orca 2.4.2 实机验证，
+  但第三方站点改版、登录策略与网络状况仍可能影响使用；
+- 这是**非官方社区项目**，与 Snapmaker 无隶属关系；安装脚本会改 Orca 安装目录下的
+  `index.html`（有备份、可恢复），请自行评估风险；
+- 所有标签依赖 WebView2 Runtime 与系统 `csc.exe`；helper 编译失败时只会显示错误卡；
+- API Key 明文存本机 WebView2 profile，建议只在个人设备使用；
+- `openscad.wasm` 约 10.6MB，首次加载需下载；中文 `text()` 需要上传系统字体。
 
 ## 链接
 
-- GitHub：https://github.com/VitasGuo/ParametricModelMakerPlugin4SM_orca
+- GitHub：https://github.com/VitasGuo/snapmaker-orca-webview-sidebar-plugin
 - 许可证：GPL-2.0-only
 - 作者：VitasGuo
 
-欢迎 Star、提 Issue、报 Bug。如果你用自己的切片器 + 模型组合生成了什么好玩的模型，也欢迎回帖晒图。
+欢迎 Star、提 Issue、报 Bug。如果你把 Orca 改成了更顺手的「3D 工作台」，也欢迎回帖晒图。

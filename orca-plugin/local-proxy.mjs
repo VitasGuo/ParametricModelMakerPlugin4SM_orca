@@ -30,6 +30,7 @@ const ALLOWED_HOSTS = new Set([
 /** /open 只允许打开这些外部生 3D 站点，避免变成任意 URL 启动器。 */
 const OPEN_HOSTS = new Set([
   'space.snapmaker.cn',
+  'forum.snapmaker.com',
   '3d.hunyuan.tencent.com',
   'makerworld.com.cn',
   'hyper3d.ai',
