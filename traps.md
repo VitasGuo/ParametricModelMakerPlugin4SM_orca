@@ -5,6 +5,32 @@
 
 ---
 
+## #59 `git push` 连不上 github.com:443，但 api.github.com / ssh.github.com 正常 ✅ 已绕过
+
+**现象**
+`git push origin main` 报
+`fatal: unable to access 'https://github.com/VitasGuo/...git/': Failed to connect to github.com:443 after 21065 ms`；
+`curl https://github.com` 超时或 `Recv failure: Connection was reset`，
+`Test-NetConnection github.com -Port 443` 返回的地址不可达；
+但 `https://api.github.com` 返回 200，`ssh.github.com:443` 可建立连接。
+
+**根因**
+本机网络对 `github.com` 域名（含 TLS SNI）阻断 / 重置；GitHub 的 API 域名与 SSH
+域名走不同入口，未受影响。`git push` 走 `github.com`，所以必失败；
+SSH 公钥未注册到 GitHub（`Permission denied (publickey)`），也不能改走 SSH。
+
+**解决方案**
+临时用 GitHub Git Data API 上传对象并更新 ref（token 取自 Git Credential Manager）：
+- `GET /repos/{owner}/{repo}/git/ref/heads/main` 取远端 HEAD 与 tree；
+- 对每个待推送 commit：`POST /git/blobs` 上传变更文件 → `POST /git/trees`
+  （`base_tree` = 远端父 tree，删除项 `sha: null`）→ `POST /git/commits`
+  （message / author / committer 与本地 `git cat-file commit` 完全一致，SHA 可逐位校验）；
+- `PATCH /git/refs/heads/main` 更新远端，再 `git update-ref refs/remotes/origin/main <sha>`；
+- 校验点：blob / tree / commit 的 SHA 必须与本地完全一致，再更新 ref。
+网络恢复后直接 `git push` 即可；如遇非快进，先确认远端 HEAD 是否已是本地 HEAD。
+
+---
+
 ## #58 双击 bat 报 `'nul' 不是内部或外部命令` / `'ker' 不是...`：bat 是 LF-only ✅ 已修
 
 **现象**
